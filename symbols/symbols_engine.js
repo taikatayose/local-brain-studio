@@ -121,28 +121,40 @@
     return out;
   }
 
-  /** LocalBrain MNIST forward: 784 -> 512 (tanh + Divisive Norm + L2 norm) in <0.5ms! */
+  /** LocalBrain 2-Layer MNIST forward: 784 -> 512 -> 512 (tanh + Divisive Norm x2 -> centered L2 norm) in <1ms! */
   function extractLbFeat(x784) {
-    const u = W.matvec(pack.tensors["lb.W1"], x784, null, pack.tensors["lb.b1"].data);
+    const u1 = W.matvec(pack.tensors["lb.W1"], x784, null, pack.tensors["lb.b1"].data);
+    const H1 = u1.length;
+    const h1 = new Float32Array(H1);
+    let sq1 = 0;
+    for (let i = 0; i < H1; i++) {
+      const t = Math.tanh(u1[i]);
+      h1[i] = t;
+      sq1 += t * t;
+    }
+    const inv1 = 1.0 / Math.sqrt(sq1 / H1 + 0.10);
+    for (let i = 0; i < H1; i++) h1[i] *= inv1;
+
+    const u2 = W.matvec(pack.tensors["lb.W2"], h1, null, pack.tensors["lb.b2"].data);
     const mu = pack.tensors["lb.mu_h"].data;
-    const H = u.length;
-    const a = new Float32Array(H);
-    let sq = 0;
-    for (let i = 0; i < H; i++) {
-      const t = Math.tanh(u[i]);
-      a[i] = t;
-      sq += t * t;
-    }
-    const invRms = 1.0 / Math.sqrt(sq / H + 0.10);
+    const H2 = u2.length;
+    const h2 = new Float32Array(H2);
     let sq2 = 0;
-    for (let i = 0; i < H; i++) {
-      const v = a[i] * invRms - mu[i];
-      a[i] = v;
-      sq2 += v * v;
+    for (let i = 0; i < H2; i++) {
+      const t = Math.tanh(u2[i]);
+      h2[i] = t;
+      sq2 += t * t;
     }
-    const invN = 1.0 / (Math.sqrt(sq2) + 1e-12);
-    for (let i = 0; i < H; i++) a[i] *= invN;
-    return a;
+    const inv2 = 1.0 / Math.sqrt(sq2 / H2 + 0.10);
+    let sqN = 0;
+    for (let i = 0; i < H2; i++) {
+      const v = h2[i] * inv2 - mu[i];
+      h2[i] = v;
+      sqN += v * v;
+    }
+    const invN = 1.0 / (Math.sqrt(sqN) + 1e-12);
+    for (let i = 0; i < H2; i++) h2[i] *= invN;
+    return h2;
   }
 
   /** PlainCNN MNIST forward: 28x28 -> 3 Conv+BN+ReLU+MaxPool -> GAP(128) -> ReLU(proj 256) in ~2ms! */

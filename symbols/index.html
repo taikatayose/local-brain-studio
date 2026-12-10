@@ -3,7 +3,7 @@
 <head>
 <script src="../shared/weights.js"></script>
 <script src="../shared/fetch_shim.js"></script>
-<script src="./symbols_engine.js?v=3"></script>
+<script src="./symbols_engine.js?v=4"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>描いて覚える脳AI デモ（MNIST ＋ 無制限オンライン追加・ラベル破棄）</title>
@@ -157,7 +157,7 @@
   <div class="dual-net">
     <div class="net-card">
       <div class="net-hdr">
-        <span>🧠 Pure Local Brain（784→512・BP/Conv2d/Softmax ゼロ）</span>
+        <span>🧠 Pure Local Brain（784→512→512・BP/Conv2d/Softmax ゼロ）</span>
         <span class="kpi-pill good" id="kpi-lb">MNIST記憶維持: --%</span>
       </div>
       <svg class="net-svg" id="svg-lb" viewBox="0 0 560 210"></svg>
@@ -330,7 +330,7 @@ function renderSvgNet(svgId, isLb, predId) {
   const accent = isLb ? "#f43f5e" : "#3b82f6";
   const hiddenColor = isLb ? "#fb7185" : "#60a5fa";
   const layers = isLb
-    ? [{ x: 65, n: 6, lbl: "28×28 入力" }, { x: 255, n: 8, lbl: "512 局所隠れ層" }]
+    ? [{ x: 65, n: 6, lbl: "28×28 入力" }, { x: 205, n: 7, lbl: "L1 512 局所層" }, { x: 335, n: 7, lbl: "L2 512 局所層" }]
     : [{ x: 65, n: 6, lbl: "28×28 入力" }, { x: 205, n: 7, lbl: "Conv+BN×3" }, { x: 335, n: 6, lbl: "256 FC" }];
   const outX = 485;
 
