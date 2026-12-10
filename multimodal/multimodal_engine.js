@@ -168,7 +168,7 @@
         return getState();
       }
       if (path === "/api/experience_pair") {
-        const imgDataUrl = body.image;
+        const imgDataUrl = body.img_data_url || body.image;
         const x3 = await VA.dataUrlTo3chCentered(imgDataUrl);
         const hVis = VA.extractVisNorm(x3, visPack);
 
@@ -265,7 +265,7 @@
       }
 
       if (path === "/api/recall_vision") {
-        const imgDataUrl = body.image;
+        const imgDataUrl = body.img_data_url || body.image;
         const x3 = await VA.dataUrlTo3chCentered(imgDataUrl);
         const hVis = VA.extractVisNorm(x3, visPack);
         if (sess.memories.length === 0) {
