@@ -187,9 +187,9 @@
         </div>
         <div class="ctrl-col">
           <label style="font-size:12px;font-weight:800;color:#475569;">覚えさせるラベル名（自由に何個でも追加可）</label>
-          <input class="name-inp" id="inp-name" type="text" placeholder="例: ★, ハート, △, あ, 自分の名前..." value="★" />
+          <input class="name-inp" id="inp-name" type="text" placeholder="例: ☆, ハート, △, あ, 自分の名前..." value="☆" />
           <div class="quick-tags">
-            <span class="qtag" onclick="pickName('★')">★</span>
+            <span class="qtag" onclick="pickName('☆')">☆</span>
             <span class="qtag" onclick="pickName('♡')">♡</span>
             <span class="qtag" onclick="pickName('△')">△</span>
             <span class="qtag" onclick="pickName('□')">□</span>
@@ -452,7 +452,7 @@ function renderBars(elId, rows, color) {
   const sorted = rows.slice().sort((a, b) => b.score - a.score).slice(0, 12);
   document.getElementById(elId).innerHTML = sorted.map((r) => `
     <div class="bar-row">
-      <div class="bar-lbl" title="${r.name}">${r.is_new ? "★" : ""}${r.name}</div>
+      <div class="bar-lbl" title="${r.name}">${r.is_new ? "☆" : ""}${r.name}</div>
       <div class="bar-trk"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, r.score))}%;background:${r.is_new ? '#f59e0b' : color};"></div></div>
       <div class="bar-val">${r.score.toFixed(1)}%</div>
     </div>
