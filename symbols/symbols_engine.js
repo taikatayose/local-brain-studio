@@ -447,14 +447,14 @@
           }
         }
 
-        // PlainCNN online BP+Softmax SGD on 5 micro-saccade views (all active fc rows updated via standard CE!)
+        // PlainCNN online BP+Softmax SGD on frozen backbone + ONLY updating targetIdx's own final-layer row (fairest possible baseline!)
         const shifts = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
         const viewFeats = shifts.map(([dy, dx]) => extractCnnFeat(dy === 0 && dx === 0 ? x28 : roll28(x28, dy, dx)));
         const K = classes.length;
-        const lr = 0.05;
-        for (let step = 0; step < 5; step++) {
-          const gradW = Array.from({ length: K }, () => new Float32Array(256));
-          const gradB = new Float32Array(K);
+        const lr = 0.025;
+        for (let step = 0; step < 4; step++) {
+          const gradW = new Float32Array(256);
+          let gradB = 0.0;
           for (const f of viewFeats) {
             const lg = new Float32Array(K);
             for (let k = 0; k < K; k++) {
@@ -464,16 +464,12 @@
               lg[k] = s;
             }
             const probs = W.softmax(lg, 1.0);
-            for (let k = 0; k < K; k++) {
-              const err = (probs[k] - (k === targetIdx ? 1.0 : 0.0)) / viewFeats.length;
-              gradB[k] += err;
-              for (let d = 0; d < 256; d++) gradW[k][d] += err * f[d];
-            }
+            const err = (probs[targetIdx] - 1.0) / viewFeats.length;
+            gradB += err;
+            for (let d = 0; d < 256; d++) gradW[d] += err * f[d];
           }
-          for (let k = 0; k < K; k++) {
-            classes[k].fc_b -= lr * gradB[k];
-            for (let d = 0; d < 256; d++) classes[k].fc_w[d] -= lr * gradW[k][d];
-          }
+          classes[targetIdx].fc_b -= lr * gradB;
+          for (let d = 0; d < 256; d++) classes[targetIdx].fc_w[d] -= lr * gradW[d];
         }
 
         updateRetention();
