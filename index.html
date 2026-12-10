@@ -57,7 +57,6 @@
       <button class="tab-btn active" id="btn-symbols" onclick="openTab('symbols')">✏️ MNIST＋無制限オンライン学習（vs CNN）</button>
       <button class="tab-btn" id="btn-multimodal" onclick="openTab('multimodal')">🎙️ 画像 ⇄ 音声 双方向</button>
       <button class="tab-btn" id="btn-charlm" onclick="openTab('charlm')">🧠 1文字言語モデル（English）</button>
-      <button class="tab-btn" id="btn-world" onclick="openTab('world')">🌍 2D世界モデル×言語 1回学習</button>
       <button class="tab-btn" id="btn-logic" onclick="openTab('logic')">⚡ 論理ゲート オンライン学習</button>
     </div>
   </nav>
@@ -65,12 +64,11 @@
     <iframe id="frame-symbols" class="app-frame active" data-src="./symbols/index.html?v=5" allow="microphone; autoplay"></iframe>
     <iframe id="frame-multimodal" class="app-frame" data-src="./multimodal/index.html?v=2" allow="microphone; autoplay"></iframe>
     <iframe id="frame-charlm" class="app-frame" data-src="./charlm/index.html" allow="microphone; autoplay"></iframe>
-    <iframe id="frame-world" class="app-frame" data-src="./world/index.html" allow="microphone; autoplay"></iframe>
     <iframe id="frame-logic" class="app-frame" data-src="./logic/index.html"></iframe>
   </main>
 </div>
 <script>
-const VALID = ["symbols", "multimodal", "charlm", "world", "logic"];
+const VALID = ["symbols", "multimodal", "charlm", "logic"];
 function openTab(name) {
   if (!VALID.includes(name)) name = "symbols";
   for (const k of VALID) {
