@@ -1,28 +1,32 @@
 /**
- * Pure Local Brain vs PlainCNN5 — Unified 13-Class Online Learning Studio (100% browser JS).
- * Faithfully ports UnifiedStudio:
- *   - LocalBrain 50K 5.8M (ZERO BP/Conv2d/BN/Softmax, generative prototype update)
- *   - PlainCNN5 50K 5.8M (5-layer Conv2d+BN folded, SGD cross-entropy on frozen backbone)
- *   - Instant 1,000-photo CIFAR-10 retention tracking on every teach step!
+ * Pure Local Brain vs PlainCNN (MNIST) — Unlimited Online Classes & Label Deletion Studio (100% browser JS).
+ * Features:
+ *   - Trained on official 60,000 MNIST digits (0-9)
+ *   - LocalBrain (784 -> 512, ZERO BP/Conv2d/BN/Softmax): independent generative prototype rows (O(1) add/delete, zero forgetting!)
+ *   - PlainCNN (3-layer Conv2d+BN+ReLU+Pool -> 256 -> dynamic linear head, BP+Softmax)
+ *   - Delete ANY existing label (0-9 or custom), or clear all 0-9 to start Tabula Rasa
+ *   - Add UNLIMITED new custom labels on the fly with 1-shot / few-shot hand drawings!
  */
 (function () {
   "use strict";
 
   const W = window.LBWeights;
-  const VA = window.LBVisionAudio;
-  const CIFAR10_JA = ["飛行機", "自動車", "鳥", "猫", "鹿", "犬", "カエル", "馬", "船", "トラック"];
   const OFFSETS = [
     [-1, -1], [-1, 0], [-1, 1],
     [0, -1],  [0, 0],  [0, 1],
     [1, -1],  [1, 0],  [1, 1],
   ];
 
-  let visPack = null;
-  let symPack = null;
-  let H_c10_f32 = null;
-  let F_cnn_f32 = null;
-  let c10IdxByCls = null;
-  let sess = null;
+  let pack = null;
+  let H_m10_f32 = null; // (1000, 512)
+  let F_cnn_f32 = null; // (1000, 256)
+  let m10IdxByDigit = null;
+
+  // Dynamic class list: each entry = { id, name, is_base, base_digit, count, thumb, w_lb: Float32Array(512), fc_w: Float32Array(256), fc_b: number }
+  let classes = [];
+  let nextId = 10;
+  let lbMnistAcc = 0;
+  let cnnMnistAcc = 0;
 
   function randn() {
     let u = 0, v = 0;
@@ -31,41 +35,127 @@
     return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
   }
 
-  function roll32(x3, dy, dx) {
-    const out = new Float32Array(3 * 1024);
-    for (let c = 0; c < 3; c++) {
-      const cBase = c * 1024;
-      for (let y = 0; y < 32; y++) {
-        const sy = (y - dy + 32) & 31;
-        for (let x = 0; x < 32; x++) {
-          const sx = (x - dx + 32) & 31;
-          out[cBase + y * 32 + x] = x3[cBase + sy * 32 + sx];
+  /** Center a 28x28 grayscale [0,1] drawing by center of mass (MNIST-style 20x20 box inside 28x28). */
+  function centerMnist28(gray28) {
+    let sy = 0, sx = 0, sum = 0;
+    for (let y = 0; y < 28; y++) {
+      for (let x = 0; x < 28; x++) {
+        const v = gray28[y * 28 + x];
+        if (v > 0.1) {
+          sy += y * v;
+          sx += x * v;
+          sum += v;
         }
+      }
+    }
+    if (sum < 0.5) return gray28;
+    const dy = Math.round(13.5 - sy / sum);
+    const dx = Math.round(13.5 - sx / sum);
+    const out = new Float32Array(784);
+    for (let y = 0; y < 28; y++) {
+      const ny = y + dy;
+      if (ny < 0 || ny >= 28) continue;
+      for (let x = 0; x < 28; x++) {
+        const nx = x + dx;
+        if (nx < 0 || nx >= 28) continue;
+        out[ny * 28 + nx] = gray28[y * 28 + x];
       }
     }
     return out;
   }
 
-  /** Run folded PlainCNN5 backbone on a single 3x32x32 float [0,1] CHW image -> 768-D GAP feature. */
-  function extractCnnFeat(x3) {
-    const mean = symPack.meta.cifar_mean;
-    const std = symPack.meta.cifar_std;
-    // Convert CHW -> NHWC (32*32, 3) normalized
-    let cur = new Float32Array(1024 * 3);
-    for (let pix = 0; pix < 1024; pix++) {
-      cur[pix * 3] = (x3[pix] - mean[0]) / std[0];
-      cur[pix * 3 + 1] = (x3[1024 + pix] - mean[1]) / std[1];
-      cur[pix * 3 + 2] = (x3[2048 + pix] - mean[2]) / std[2];
+  async function dataUrlToMnist28(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const cvs = document.createElement("canvas");
+        cvs.width = 28;
+        cvs.height = 28;
+        const ctx = cvs.getContext("2d");
+        ctx.drawImage(img, 0, 0, 28, 28);
+        const rgba = ctx.getImageData(0, 0, 28, 28).data;
+        const gray = new Float32Array(784);
+        for (let i = 0; i < 784; i++) {
+          gray[i] = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255.0;
+        }
+        resolve(centerMnist28(gray));
+      };
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+  }
+
+  function gray28ToDataUrl(u8Arr, size = 140) {
+    if (typeof document === "undefined") return "";
+    const small = document.createElement("canvas");
+    small.width = 28;
+    small.height = 28;
+    const sctx = small.getContext("2d");
+    const id = sctx.createImageData(28, 28);
+    for (let i = 0; i < 784; i++) {
+      const v = u8Arr[i];
+      id.data[i * 4] = v;
+      id.data[i * 4 + 1] = v;
+      id.data[i * 4 + 2] = v;
+      id.data[i * 4 + 3] = 255;
     }
-    let H = 32, W_sp = 32;
-    const layers = symPack.meta.cnn_layers;
+    sctx.putImageData(id, 0, 0);
+    const out = document.createElement("canvas");
+    out.width = size;
+    out.height = size;
+    const octx = out.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    octx.drawImage(small, 0, 0, size, size);
+    return out.toDataURL("image/png");
+  }
+
+  function roll28(x, dy, dx) {
+    const out = new Float32Array(784);
+    for (let y = 0; y < 28; y++) {
+      const sy = (y - dy + 28) % 28;
+      for (let x0 = 0; x0 < 28; x0++) {
+        const sx = (x0 - dx + 28) % 28;
+        out[y * 28 + x0] = x[sy * 28 + sx];
+      }
+    }
+    return out;
+  }
+
+  /** LocalBrain MNIST forward: 784 -> 512 (tanh + Divisive Norm + L2 norm) in <0.5ms! */
+  function extractLbFeat(x784) {
+    const u = W.matvec(pack.tensors["lb.W1"], x784, null, pack.tensors["lb.b1"].data);
+    const mu = pack.tensors["lb.mu_h"].data;
+    const H = u.length;
+    const a = new Float32Array(H);
+    let sq = 0;
+    for (let i = 0; i < H; i++) {
+      const t = Math.tanh(u[i]);
+      a[i] = t;
+      sq += t * t;
+    }
+    const invRms = 1.0 / Math.sqrt(sq / H + 0.10);
+    let sq2 = 0;
+    for (let i = 0; i < H; i++) {
+      const v = a[i] * invRms - mu[i];
+      a[i] = v;
+      sq2 += v * v;
+    }
+    const invN = 1.0 / (Math.sqrt(sq2) + 1e-12);
+    for (let i = 0; i < H; i++) a[i] *= invN;
+    return a;
+  }
+
+  /** PlainCNN MNIST forward: 28x28 -> 3 Conv+BN+ReLU+MaxPool -> GAP(128) -> ReLU(proj 256) in ~2ms! */
+  function extractCnnFeat(x784) {
+    let cur = x784; // NHWC (28*28, 1)
+    let H = 28, W_sp = 28;
+    const layers = pack.meta.cnn_layers;
 
     for (let li = 0; li < layers.length; li++) {
-      const lay = layers[li];
-      const C_in = lay.c_in;
-      const C_out = lay.c_out;
-      const W_fwd = symPack.tensors[`cnn.W${li}`];
-      const b = symPack.tensors[`cnn.b${li}`].data;
+      const C_in = layers[li].c_in;
+      const C_out = layers[li].c_out;
+      const W_fwd = pack.tensors[`cnn.W${li}`];
+      const b = pack.tensors[`cnn.b${li}`].data;
 
       const z = new Float32Array(H * W_sp * C_out);
       for (let pix = 0; pix < H * W_sp; pix++) z.set(b, pix * C_out);
@@ -88,269 +178,302 @@
         }
       }
 
-      if (lay.pool) {
-        const H2 = H >> 1, W2 = W_sp >> 1;
-        const out = new Float32Array(H2 * W2 * C_out);
-        for (let y = 0; y < H2; y++) {
-          for (let x = 0; x < W2; x++) {
-            const dOff = (y * W2 + x) * C_out;
-            const p00 = ((2 * y) * W_sp + (2 * x)) * C_out;
-            const p01 = ((2 * y) * W_sp + (2 * x + 1)) * C_out;
-            const p10 = ((2 * y + 1) * W_sp + (2 * x)) * C_out;
-            const p11 = ((2 * y + 1) * W_sp + (2 * x + 1)) * C_out;
-            for (let c = 0; c < C_out; c++) {
-              let m = z[p00 + c];
-              const v1 = z[p01 + c]; if (v1 > m) m = v1;
-              const v2 = z[p10 + c]; if (v2 > m) m = v2;
-              const v3 = z[p11 + c]; if (v3 > m) m = v3;
-              out[dOff + c] = m > 0 ? m : 0;
-            }
+      // ReLU + 2x2 MaxPool (floor(H/2), floor(W/2))
+      const H2 = H >> 1, W2 = W_sp >> 1;
+      const out = new Float32Array(H2 * W2 * C_out);
+      for (let y = 0; y < H2; y++) {
+        for (let x = 0; x < W2; x++) {
+          const dOff = (y * W2 + x) * C_out;
+          const p00 = ((2 * y) * W_sp + (2 * x)) * C_out;
+          const p01 = ((2 * y) * W_sp + (2 * x + 1)) * C_out;
+          const p10 = ((2 * y + 1) * W_sp + (2 * x)) * C_out;
+          const p11 = ((2 * y + 1) * W_sp + (2 * x + 1)) * C_out;
+          for (let c = 0; c < C_out; c++) {
+            let m = z[p00 + c];
+            const v1 = z[p01 + c]; if (v1 > m) m = v1;
+            const v2 = z[p10 + c]; if (v2 > m) m = v2;
+            const v3 = z[p11 + c]; if (v3 > m) m = v3;
+            out[dOff + c] = m > 0 ? m : 0;
           }
         }
-        cur = out;
-        H = H2;
-        W_sp = W2;
-      } else {
-        for (let i = 0; i < z.length; i++) if (z[i] < 0) z[i] = 0;
-        cur = z;
       }
+      cur = out;
+      H = H2;
+      W_sp = W2;
     }
 
-    // Global Average Pool (2x2 -> 1x1, 768-D)
-    const feat = new Float32Array(768);
+    // GAP (3x3 -> 1x1, 128-D)
+    const gap = new Float32Array(128);
     const nPix = H * W_sp;
     const inv = 1.0 / nPix;
     for (let p = 0; p < nPix; p++) {
-      const off = p * 768;
-      for (let c = 0; c < 768; c++) feat[c] += cur[off + c] * inv;
+      const off = p * 128;
+      for (let c = 0; c < 128; c++) gap[c] += cur[off + c] * inv;
     }
-    return feat;
-  }
-
-  function extractLbH(x3) {
-    const raw = VA.extractVisRaw(x3, visPack);
-    const nrm = W.l2norm(raw) + 1e-12;
-    const out = new Float32Array(768);
-    for (let i = 0; i < 768; i++) out[i] = raw[i] / nrm;
-    return out;
+    const proj = W.matvec(pack.tensors["cnn.proj_w"], gap, null, pack.tensors["cnn.proj_b"].data);
+    for (let i = 0; i < proj.length; i++) if (proj[i] < 0) proj[i] = 0;
+    return proj;
   }
 
   function updateRetention() {
-    const N = symPack.meta.n_test;
-    const Y = symPack.tensors["c10.Y"].data;
-
-    // Normalize active rows of W_gen
-    const Wn = new Float32Array(13 * 768);
-    for (let c = 0; c < 13; c++) {
-      if (!sess.seen[c]) continue;
-      const base = c * 768;
-      let sq = 0;
-      for (let d = 0; d < 768; d++) sq += sess.W_gen[base + d] * sess.W_gen[base + d];
-      const inv = 1.0 / (Math.sqrt(sq) + 1e-12);
-      for (let d = 0; d < 768; d++) Wn[base + d] = sess.W_gen[base + d] * inv;
+    const activeBaseDigits = new Set();
+    for (const c of classes) {
+      if (c.is_base) activeBaseDigits.add(c.base_digit);
+    }
+    if (activeBaseDigits.size === 0 || classes.length === 0) {
+      lbMnistAcc = null;
+      cnnMnistAcc = null;
+      return;
     }
 
-    let okLb = 0, okCnn = 0;
+    const Y = pack.tensors["m10.Y"].data;
+    const N = pack.meta.n_test;
+    const K = classes.length;
+
+    // Pre-normalize LB rows
+    const lbNorms = classes.map((c) => {
+      const nrm = W.l2norm(c.w_lb) + 1e-12;
+      const out = new Float32Array(512);
+      for (let d = 0; d < 512; d++) out[d] = c.w_lb[d] / nrm;
+      return out;
+    });
+
+    let total = 0, okLb = 0, okCnn = 0;
     for (let i = 0; i < N; i++) {
-      const fBase = i * 768;
-      let bestLb = -1, bestLbS = -1e9;
-      let bestCnn = -1, bestCnnS = -1e9;
-      for (let c = 0; c < 13; c++) {
-        if (!sess.seen[c]) continue;
-        const wBase = c * 768;
+      const y = Y[i];
+      if (!activeBaseDigits.has(y)) continue;
+      total++;
+      const hBase = i * 512;
+      const fBase = i * 256;
+
+      let bestLbIdx = 0, bestLbS = -1e9;
+      let bestCnnIdx = 0, bestCnnS = -1e9;
+      for (let k = 0; k < K; k++) {
         let sLb = 0;
-        let sCnn = sess.fc_b[c];
-        for (let d = 0; d < 768; d++) {
-          sLb += H_c10_f32[fBase + d] * Wn[wBase + d];
-          sCnn += F_cnn_f32[fBase + d] * sess.fc_w[wBase + d];
-        }
-        if (sLb > bestLbS) { bestLbS = sLb; bestLb = c; }
-        if (sCnn > bestCnnS) { bestCnnS = sCnn; bestCnn = c; }
+        const wk = lbNorms[k];
+        for (let d = 0; d < 512; d++) sLb += H_m10_f32[hBase + d] * wk[d];
+        if (sLb > bestLbS) { bestLbS = sLb; bestLbIdx = k; }
+
+        let sCnn = classes[k].fc_b;
+        const fk = classes[k].fc_w;
+        for (let d = 0; d < 256; d++) sCnn += F_cnn_f32[fBase + d] * fk[d];
+        if (sCnn > bestCnnS) { bestCnnS = sCnn; bestCnnIdx = k; }
       }
-      if (bestLb === Y[i]) okLb++;
-      if (bestCnn === Y[i]) okCnn++;
+      if (classes[bestLbIdx].is_base && classes[bestLbIdx].base_digit === y) okLb++;
+      if (classes[bestCnnIdx].is_base && classes[bestCnnIdx].base_digit === y) okCnn++;
     }
-    sess.lb_c10_acc = Math.round((okLb / N) * 1000) / 10;
-    sess.cnn_c10_acc = Math.round((okCnn / N) * 1000) / 10;
+    lbMnistAcc = total > 0 ? Math.round((okLb / total) * 1000) / 10 : null;
+    cnnMnistAcc = total > 0 ? Math.round((okCnn / total) * 1000) / 10 : null;
   }
 
-  function createFreshSession() {
-    const W_gen_base = visPack.tensors["v1.W_gen_base"].data;
-    const W_gen = new Float32Array(13 * 768);
-    W_gen.set(W_gen_base.subarray(0, Math.min(W_gen_base.length, 13 * 768)));
+  function resetAll() {
+    const W_gen = pack.tensors["lb.W_gen"].data;
+    const fc_w = pack.tensors["cnn.fc_w"].data;
+    const fc_b = pack.tensors["cnn.fc_b"].data;
 
-    const fc_w = new Float32Array(13 * 768);
-    const fc_b = new Float32Array(13);
-    fc_w.set(symPack.tensors["cnn.fc_w"].data, 0);
-    fc_b.set(symPack.tensors["cnn.fc_b"].data, 0);
-    for (let i = 10 * 768; i < 13 * 768; i++) fc_w[i] = randn() * 0.02;
-
-    const seen = new Uint8Array(13);
-    for (let c = 0; c < 10; c++) seen[c] = 1;
-
-    sess = {
-      W_gen,
-      fc_w,
-      fc_b,
-      seen,
-      counts: new Float32Array(13),
-      new_classes: {},
-      lb_c10_acc: 0,
-      cnn_c10_acc: 0,
-    };
+    classes = [];
+    for (let d = 0; d < 10; d++) {
+      classes.push({
+        id: d,
+        name: String(d),
+        is_base: true,
+        base_digit: d,
+        count: 6000,
+        thumb: null,
+        w_lb: new Float32Array(W_gen.subarray(d * 512, (d + 1) * 512)),
+        fc_w: new Float32Array(fc_w.subarray(d * 256, (d + 1) * 256)),
+        fc_b: fc_b[d],
+      });
+    }
+    nextId = 10;
     updateRetention();
   }
 
   function getState() {
-    let nClasses = 0;
-    for (let c = 0; c < 13; c++) if (sess.seen[c]) nClasses++;
-    const keys = Object.keys(sess.new_classes).map(Number).sort((a, b) => a - b);
     return {
-      lb_c10_acc: sess.lb_c10_acc,
-      cnn_c10_acc: sess.cnn_c10_acc,
-      n_classes: nClasses,
-      new_classes: keys.map((k) => sess.new_classes[k]),
+      lb_mnist_acc: lbMnistAcc,
+      cnn_mnist_acc: cnnMnistAcc,
+      n_classes: classes.length,
+      classes: classes.map((c) => ({
+        id: c.id,
+        name: c.name,
+        is_base: c.is_base,
+        base_digit: c.base_digit,
+        count: c.count,
+        thumb: c.thumb,
+      })),
     };
   }
 
   function predictBoth(hVec, fCnn, imgB64, srcLabel) {
-    const lbRows = [];
-    let lbBestC = -1, lbBestS = -1e9;
-    const cnnLogits = new Float32Array(13);
-    cnnLogits.fill(-1e9);
+    if (classes.length === 0) {
+      return {
+        empty: true,
+        msg: "現在クラスが 0 個です！左パネルから新しいラベルを描いて追加してください。",
+        ...getState(),
+      };
+    }
 
-    for (let c = 0; c < 13; c++) {
-      if (!sess.seen[c]) continue;
-      const base = c * 768;
-      let sq = 0, dot = 0, lg = sess.fc_b[c];
-      for (let d = 0; d < 768; d++) {
-        const w = sess.W_gen[base + d];
-        sq += w * w;
-        dot += w * hVec[d];
-        lg += sess.fc_w[base + d] * fCnn[d];
-      }
-      const sv = dot / (Math.sqrt(sq) + 1e-12);
-      const nm = c < 10 ? CIFAR10_JA[c] : sess.new_classes[c].name;
-      lbRows.push({ id: c, name: nm, is_new: c >= 10, score: Math.round(Math.max(0, sv) * 1000) / 10 });
-      if (sv > lbBestS) { lbBestS = sv; lbBestC = c; }
-      cnnLogits[c] = lg;
+    const K = classes.length;
+    const lbRows = [];
+    let lbBestIdx = 0, lbBestS = -1e9;
+    const cnnLogits = new Float32Array(K);
+
+    for (let k = 0; k < K; k++) {
+      const c = classes[k];
+      const nrm = W.l2norm(c.w_lb) + 1e-12;
+      let dot = 0;
+      for (let d = 0; d < 512; d++) dot += c.w_lb[d] * hVec[d];
+      const sv = dot / nrm;
+      lbRows.push({ id: c.id, name: c.name, is_new: !c.is_base, score: Math.round(Math.max(0, sv) * 1000) / 10 });
+      if (sv > lbBestS) { lbBestS = sv; lbBestIdx = k; }
+
+      let lg = c.fc_b;
+      for (let d = 0; d < 256; d++) lg += c.fc_w[d] * fCnn[d];
+      cnnLogits[k] = lg;
     }
 
     const probs = W.softmax(cnnLogits, 1.0);
     const cnnRows = [];
-    let cnnBestC = -1, cnnBestP = -1.0;
-    for (let c = 0; c < 13; c++) {
-      if (!sess.seen[c]) continue;
-      const pv = probs[c] * 100.0;
-      const nm = c < 10 ? CIFAR10_JA[c] : sess.new_classes[c].name;
-      cnnRows.push({ id: c, name: nm, is_new: c >= 10, score: Math.round(pv * 10) / 10 });
-      if (pv > cnnBestP) { cnnBestP = pv; cnnBestC = c; }
+    let cnnBestIdx = 0, cnnBestP = -1.0;
+    for (let k = 0; k < K; k++) {
+      const c = classes[k];
+      const pv = probs[k] * 100.0;
+      cnnRows.push({ id: c.id, name: c.name, is_new: !c.is_base, score: Math.round(pv * 10) / 10 });
+      if (pv > cnnBestP) { cnnBestP = pv; cnnBestIdx = k; }
     }
 
-    let nClasses = 0;
-    for (let c = 0; c < 13; c++) if (sess.seen[c]) nClasses++;
-
     return {
+      empty: false,
       img: imgB64,
       source: srcLabel,
-      lb_pred_id: lbBestC,
-      lb_pred_name: lbBestC < 10 ? CIFAR10_JA[lbBestC] : sess.new_classes[lbBestC].name,
-      lb_is_new: lbBestC >= 10,
+      lb_pred_id: classes[lbBestIdx].id,
+      lb_pred_name: classes[lbBestIdx].name,
+      lb_is_new: !classes[lbBestIdx].is_base,
       lb_energy: Math.round((1.0 - lbBestS) * 1000) / 1000,
       lb_rows: lbRows,
-      cnn_pred_id: cnnBestC,
-      cnn_pred_name: cnnBestC < 10 ? CIFAR10_JA[cnnBestC] : sess.new_classes[cnnBestC].name,
-      cnn_is_new: cnnBestC >= 10,
+      cnn_pred_id: classes[cnnBestIdx].id,
+      cnn_pred_name: classes[cnnBestIdx].name,
+      cnn_is_new: !classes[cnnBestIdx].is_base,
       cnn_conf: Math.round(cnnBestP * 10) / 10,
       cnn_rows: cnnRows,
-      lb_c10_acc: sess.lb_c10_acc,
-      cnn_c10_acc: sess.cnn_c10_acc,
-      n_classes: nClasses,
+      lb_mnist_acc: lbMnistAcc,
+      cnn_mnist_acc: cnnMnistAcc,
+      n_classes: K,
     };
   }
 
   window.STUDIO_ENGINE = {
     async init(onProgress) {
-      visPack = await W.loadWeightPack(
-        "../weights/vision_v1_lb.json",
-        "../weights/vision_v1_lb.bin",
+      pack = await W.loadWeightPack(
+        "../weights/mnist_studio.json",
+        "../weights/mnist_studio.bin",
         (r, t) => {
-          const pct = t > 0 ? Math.round((r / t) * 40) : 20;
-          onProgress(`Local Brain 50K 読み込み中... (${(r / 1e6).toFixed(1)} / ${(t / 1e6).toFixed(1)} MB)`, pct);
+          const pct = t > 0 ? Math.round((r / t) * 95) : 50;
+          onProgress(`MNIST LocalBrain + PlainCNN 読み込み中... (${(r / 1e6).toFixed(1)} / ${(t / 1e6).toFixed(1)} MB)`, pct);
         }
       );
-      symPack = await W.loadWeightPack(
-        "../weights/symbols_cnn.json",
-        "../weights/symbols_cnn.bin",
-        (r, t) => {
-          const pct = 40 + (t > 0 ? Math.round((r / t) * 55) : 45);
-          onProgress(`PlainCNN5 + 未見CIFAR-10 1,000枚読み込み中... (${(r / 1e6).toFixed(1)} / ${(t / 1e6).toFixed(1)} MB)`, pct);
-        }
-      );
-      H_c10_f32 = W.toFloat32(symPack.tensors["c10.H_lb"]);
-      F_cnn_f32 = W.toFloat32(symPack.tensors["c10.F_cnn"]);
-      const Y = symPack.tensors["c10.Y"].data;
-      c10IdxByCls = Array.from({ length: 10 }, () => []);
-      for (let i = 0; i < Y.length; i++) c10IdxByCls[Y[i]].push(i);
+      H_m10_f32 = W.toFloat32(pack.tensors["m10.H_lb"]);
+      F_cnn_f32 = W.toFloat32(pack.tensors["m10.F_cnn"]);
+      const Y = pack.tensors["m10.Y"].data;
+      m10IdxByDigit = Array.from({ length: 10 }, () => []);
+      for (let i = 0; i < Y.length; i++) m10IdxByDigit[Y[i]].push(i);
 
-      createFreshSession();
+      resetAll();
       onProgress("準備完了！", 100);
     },
 
     async handle(path, method, body) {
       if (path === "/api/state") return getState();
+
       if (path === "/api/reset") {
-        createFreshSession();
+        resetAll();
         return getState();
       }
+
+      if (path === "/api/clear_base") {
+        classes = classes.filter((c) => !c.is_base);
+        updateRetention();
+        return getState();
+      }
+
+      if (path === "/api/delete_class") {
+        const targetId = parseInt(body.id, 10);
+        classes = classes.filter((c) => c.id !== targetId);
+        updateRetention();
+        return getState();
+      }
+
       if (path === "/api/teach") {
-        const slot = parseInt(body.slot, 10);
-        const name = String(body.name || `新記号${slot + 1}`);
+        const name = String(body.name || "").trim();
         const dataUrl = body.data_url;
-        const cId = 10 + slot;
+        if (!name || !dataUrl) return getState();
 
-        const x3 = await VA.dataUrlTo3chCentered(dataUrl);
-        const h1 = extractLbH(x3);
-        sess.counts[cId] += 1.0;
-        const alpha = 1.0 / sess.counts[cId];
-        const wBase = cId * 768;
-        for (let d = 0; d < 768; d++) {
-          sess.W_gen[wBase + d] = sess.W_gen[wBase + d] * (1.0 - alpha) + h1[d] * alpha;
+        const x28 = await dataUrlToMnist28(dataUrl);
+        const h1 = extractLbFeat(x28);
+
+        // Find existing class by id (if provided) or by exact name, else create unlimited new class!
+        let targetIdx = -1;
+        if (body.id != null) {
+          targetIdx = classes.findIndex((c) => c.id === parseInt(body.id, 10));
         }
-        sess.seen[cId] = 1;
+        if (targetIdx === -1) {
+          targetIdx = classes.findIndex((c) => c.name === name);
+        }
 
-        // PlainCNN5 online SGD on frozen backbone features (3 micro-saccade views for responsive browser speed!)
-        const shifts = [[0, 0], [-2, 0], [2, 0]];
-        const viewFeats = shifts.map(([dy, dx]) => extractCnnFeat(dy === 0 && dx === 0 ? x3 : roll32(x3, dy, dx)));
+        if (targetIdx === -1) {
+          const fc_w = new Float32Array(256);
+          for (let d = 0; d < 256; d++) fc_w[d] = randn() * 0.02;
+          classes.push({
+            id: nextId++,
+            name,
+            is_base: false,
+            base_digit: -1,
+            count: 1,
+            thumb: dataUrl,
+            w_lb: new Float32Array(h1),
+            fc_w,
+            fc_b: 0.0,
+          });
+          targetIdx = classes.length - 1;
+        } else {
+          const c = classes[targetIdx];
+          c.count += 1;
+          c.thumb = dataUrl;
+          // Running prototype average (for base digits, use gentle online alpha=0.15 so user drawing adapts it)
+          const alpha = c.is_base ? 0.15 : 1.0 / c.count;
+          for (let d = 0; d < 512; d++) {
+            c.w_lb[d] = c.w_lb[d] * (1.0 - alpha) + h1[d] * alpha;
+          }
+        }
+
+        // PlainCNN online BP+Softmax SGD on 5 micro-saccade views (all active fc rows updated via standard CE!)
+        const shifts = [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]];
+        const viewFeats = shifts.map(([dy, dx]) => extractCnnFeat(dy === 0 && dx === 0 ? x28 : roll28(x28, dy, dx)));
+        const K = classes.length;
         const lr = 0.05;
-        for (let step = 0; step < 4; step++) {
-          const gradW = new Float32Array(768);
-          let gradB = 0.0;
+        for (let step = 0; step < 5; step++) {
+          const gradW = Array.from({ length: K }, () => new Float32Array(256));
+          const gradB = new Float32Array(K);
           for (const f of viewFeats) {
-            const lg = new Float32Array(13);
-            lg.fill(-1e9);
-            for (let c = 0; c < 13; c++) {
-              if (!sess.seen[c]) continue;
-              let s = sess.fc_b[c];
-              const cb = c * 768;
-              for (let d = 0; d < 768; d++) s += sess.fc_w[cb + d] * f[d];
-              lg[c] = s;
+            const lg = new Float32Array(K);
+            for (let k = 0; k < K; k++) {
+              let s = classes[k].fc_b;
+              const fk = classes[k].fc_w;
+              for (let d = 0; d < 256; d++) s += fk[d] * f[d];
+              lg[k] = s;
             }
             const probs = W.softmax(lg, 1.0);
-            const err = (probs[cId] - 1.0) / viewFeats.length;
-            gradB += err;
-            for (let d = 0; d < 768; d++) gradW[d] += err * f[d];
+            for (let k = 0; k < K; k++) {
+              const err = (probs[k] - (k === targetIdx ? 1.0 : 0.0)) / viewFeats.length;
+              gradB[k] += err;
+              for (let d = 0; d < 256; d++) gradW[k][d] += err * f[d];
+            }
           }
-          sess.fc_b[cId] -= lr * gradB;
-          for (let d = 0; d < 768; d++) sess.fc_w[wBase + d] -= lr * gradW[d];
-        }
-
-        if (!sess.new_classes[cId]) {
-          sess.new_classes[cId] = { id: cId, name, count: 1, thumb: dataUrl };
-        } else {
-          sess.new_classes[cId].count += 1;
-          sess.new_classes[cId].name = name;
-          sess.new_classes[cId].thumb = dataUrl;
+          for (let k = 0; k < K; k++) {
+            classes[k].fc_b -= lr * gradB[k];
+            for (let d = 0; d < 256; d++) classes[k].fc_w[d] -= lr * gradW[k][d];
+          }
         }
 
         updateRetention();
@@ -359,22 +482,22 @@
 
       if (path === "/api/test_draw") {
         const dataUrl = body.data_url;
-        const x3 = await VA.dataUrlTo3chCentered(dataUrl);
-        const h1 = extractLbH(x3);
-        const fCnn = extractCnnFeat(x3);
+        const x28 = await dataUrlToMnist28(dataUrl);
+        const h1 = extractLbFeat(x28);
+        const fCnn = extractCnnFeat(x28);
         return predictBoth(h1, fCnn, dataUrl, "手描きテスト入力");
       }
 
-      if (path === "/api/test_cifar") {
-        const clsId = parseInt(body.cls, 10);
-        const list = c10IdxByCls[clsId];
+      if (path === "/api/test_mnist") {
+        const digit = parseInt(body.digit, 10);
+        const list = m10IdxByDigit[digit];
         const idx = list[Math.floor(Math.random() * list.length)];
-        const h1 = H_c10_f32.subarray(idx * 768, (idx + 1) * 768);
-        const fCnn = F_cnn_f32.subarray(idx * 768, (idx + 1) * 768);
-        const X_u8 = symPack.tensors["c10.X_u8"].data;
-        const imgSlice = X_u8.subarray(idx * 3072, (idx + 1) * 3072);
-        const b64 = VA.rgb32ToDataUrl(imgSlice, true, 140);
-        return predictBoth(h1, fCnn, b64, `未見CIFAR-10実写：${CIFAR10_JA[clsId]}`);
+        const h1 = H_m10_f32.subarray(idx * 512, (idx + 1) * 512);
+        const fCnn = F_cnn_f32.subarray(idx * 256, (idx + 1) * 256);
+        const X_u8 = pack.tensors["m10.X_u8"].data;
+        const imgSlice = X_u8.subarray(idx * 784, (idx + 1) * 784);
+        const b64 = gray28ToDataUrl(imgSlice, 140);
+        return predictBoth(h1, fCnn, b64, `未見MNISTテスト数字：「${digit}」`);
       }
 
       throw new Error(`Unknown path: ${path}`);

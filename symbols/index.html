@@ -2,13 +2,11 @@
 <html lang="ja">
 <head>
 <script src="../shared/weights.js"></script>
-<script src="../shared/vision_audio.js"></script>
 <script src="../shared/fetch_shim.js"></script>
 <script src="./symbols_engine.js"></script>
-
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>描いて覚える脳AI デモ</title>
+<title>描いて覚える脳AI デモ（MNIST ＋ 無制限オンライン追加・ラベル破棄）</title>
 <style>
   :root {
     --bg1: #f8fafc; --bg2: #eef2ff; --card: #ffffff; --border: #e2e8f0;
@@ -19,14 +17,11 @@
   body {
     font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
     background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 55%, #fdf2f8 100%);
-    color: var(--ink); min-height: 100vh; padding: 14px 20px 24px;
+    color: var(--ink); min-height: 100vh; padding: 14px 20px 28px;
   }
-  .wrap { max-width: 1220px; margin: 0 auto; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
 
-  /* DUAL DYNAMIC NETWORK GRAPHS (SIDE-BY-SIDE!) */
-  .dual-net {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;
-  }
+  .dual-net { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
   @media (max-width: 960px) { .dual-net { grid-template-columns: 1fr; } }
   .net-card {
     background: var(--card); border: 1px solid var(--border); border-radius: 20px;
@@ -35,43 +30,32 @@
   }
   .net-card.cnn { border-top-color: var(--blue); }
   .net-hdr {
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
     margin-bottom: 6px; padding: 0 2px;
   }
   .net-hdr span { font-size: 13.5px; font-weight: 900; color: var(--ink); }
+  .kpi-pill {
+    font-size: 12px; font-weight: 900; padding: 3px 10px; border-radius: 999px;
+    background: #fef2f2; color: #be123c; border: 1px solid #fecdd3;
+  }
+  .kpi-pill.good { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+  .kpi-pill.cnn { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+  .kpi-pill.drop { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
   svg.net-svg {
-    width: 100%; height: 215px; display: block;
+    width: 100%; height: 210px; display: block;
     background: linear-gradient(180deg, #fafbff 0%, #f1f5f9 100%);
     border-radius: 14px;
   }
-  @keyframes popIn {
-    0% { transform: scale(0.2); opacity: 0; }
-    70% { transform: scale(1.22); opacity: 1; }
-    100% { transform: scale(1); opacity: 1; }
-  }
-  @keyframes pulseRing {
-    0% { r: 8; opacity: 0.9; }
-    100% { r: 20; opacity: 0; }
-  }
-  @keyframes nodeFlash {
-    0% { transform: scale(1); filter: brightness(1); }
-    40% { transform: scale(1.42); filter: brightness(1.35); }
-    100% { transform: scale(1); filter: brightness(1); }
-  }
-  .node-pop { transform-box: fill-box; transform-origin: center; animation: popIn .45s cubic-bezier(.22,1.2,.36,1); }
-  .pulse-ring { animation: pulseRing 1.1s ease-out infinite; }
-  .node-flash { transform-box: fill-box; transform-origin: center; animation: nodeFlash .34s ease-out both; }
 
-  /* 2-COLUMN CLEAN WORKSPACE */
-  .main-grid { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 14px; }
-  @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+  .main-grid { display: grid; grid-template-columns: 0.95fr 1.25fr; gap: 14px; }
+  @media (max-width: 920px) { .main-grid { grid-template-columns: 1fr; } }
   .panel {
     background: var(--card); border: 1px solid var(--border); border-radius: 20px;
     padding: 16px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
   }
   .panel-title {
     font-size: 15px; font-weight: 900; color: var(--ink); margin-bottom: 12px;
-    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
   }
   .panel-title-left { display: flex; align-items: center; gap: 8px; }
   .dot-num {
@@ -79,445 +63,468 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
 
-  .pad-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .teach-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
   .pad-frame {
     background: #0f172a; padding: 6px; border-radius: 16px;
     box-shadow: 0 8px 20px rgba(15,23,42,0.14); flex-shrink: 0;
   }
   canvas.pad {
-    width: 176px; height: 176px; background: #090d16; border-radius: 11px;
+    width: 172px; height: 172px; background: #090d16; border-radius: 11px;
     cursor: crosshair; touch-action: none; display: block;
   }
-  .pad-ctrl { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 8px; }
-
-  .slot-row { display: flex; gap: 6px; }
-  .slot-btn {
-    flex: 1; background: #e2e8f0; border: 1.5px solid #cbd5e1; color: #1e293b;
-    padding: 7px 6px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
-  }
-  .slot-btn.active {
-    background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: #fbbf24; color: #fff;
-  }
+  .ctrl-col { flex: 1; min-width: 210px; display: flex; flex-direction: column; gap: 9px; }
   input.name-inp {
     background: #f8fafc; border: 1.5px solid #cbd5e1; color: var(--ink);
-    padding: 8px 11px; border-radius: 10px; font-size: 13px; font-weight: 800; width: 100%;
+    padding: 9px 11px; border-radius: 10px; font-size: 13.5px; font-weight: 800; width: 100%;
   }
+  input.name-inp:focus { outline: none; border-color: var(--rose); background: #fff; }
+  .quick-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+  .qtag {
+    background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155;
+    padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
+  .qtag:hover { background: #ffe4e6; border-color: #fb7185; color: #be123c; }
+
   button.btn {
-    border: none; border-radius: 11px; padding: 10px 14px; font-size: 13px;
+    border: none; border-radius: 11px; padding: 10px 13px; font-size: 13px;
     font-weight: 800; cursor: pointer; color: #fff; transition: transform .08s, filter .15s;
   }
   button.btn:hover { filter: brightness(1.06); }
   button.btn:active { transform: scale(0.97); }
   .btn-teach { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 6px 16px rgba(244,63,94,0.28); }
-  .btn-test  { background: linear-gradient(135deg, #3b82f6, #6366f1); box-shadow: 0 6px 16px rgba(59,130,246,0.25); }
-  .btn-dark  { background: #334155; color: #ffffff; box-shadow: 0 4px 12px rgba(15,23,42,0.16); }
-  .btn-reset { background: #1e293b; color: #ffffff; padding: 6px 12px; font-size: 12px; border-radius: 9px; box-shadow: 0 4px 10px rgba(15,23,42,0.16); }
+  .btn-test  { background: linear-gradient(135deg, #6366f1, #3b82f6); box-shadow: 0 6px 16px rgba(59,130,246,0.25); }
+  .btn-dark  { background: #334155; color: #fff; }
+  .btn-sm    { padding: 5px 10px; font-size: 11.5px; border-radius: 8px; }
+  .btn-warn  { background: #f97316; color: #fff; }
 
-  .learned-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-  .learned-card {
-    background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 13px;
-    padding: 7px; text-align: center;
+  /* Class Manager Chips (unlimited + delete any!) */
+  .cls-mgr {
+    margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--border);
   }
-  .learned-card img { width: 48px; height: 48px; border-radius: 8px; background: #0f172a; display: block; margin: 0 auto 3px; }
+  .cls-mgr-hdr {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .cls-mgr-hdr span { font-size: 12.5px; font-weight: 900; color: #334155; }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 170px; overflow-y: auto; padding: 2px 0; }
+  .cls-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 7px 4px 9px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b; cursor: pointer;
+    transition: all 0.12s;
+  }
+  .cls-chip.custom { background: #fffbeb; border-color: #fbbf24; color: #92400e; }
+  .cls-chip.selected { box-shadow: 0 0 0 2px #f43f5e; border-color: #f43f5e; }
+  .cls-chip img { width: 18px; height: 18px; border-radius: 4px; background: #0f172a; }
+  .cls-del {
+    border: none; background: rgba(15,23,42,0.1); color: #475569; width: 18px; height: 18px;
+    border-radius: 50%; font-size: 11px; font-weight: 900; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+  }
+  .cls-del:hover { background: #ef4444; color: #fff; }
 
-  .c10-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
-  .btn-c10 {
-    background: #f8fafc; border: 1.5px solid #cbd5e1; color: #0f172a;
-    padding: 6px 4px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  /* Right panel: Test */
+  .mnist-bar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
+  .digit-btn {
+    background: #eff6ff; border: 1.5px solid #bfdbfe; color: #1e40af;
+    min-width: 38px; padding: 6px 8px; border-radius: 9px; font-size: 13px; font-weight: 900; cursor: pointer;
   }
-  .btn-c10:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+  .digit-btn:hover { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+  .digit-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-  .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .cmp-box {
-    background: #fafbff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 10px 12px;
-    border-top: 4px solid var(--rose);
+  .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 640px) { .res-grid { grid-template-columns: 1fr; } }
+  .res-box {
+    background: #f8fafc; border: 1.5px solid var(--border); border-radius: 14px; padding: 11px 12px;
   }
-  .cmp-box.cnn { border-top-color: var(--blue); }
-  .cmp-hdr { font-size: 11.5px; font-weight: 800; color: var(--muted); }
-  .cmp-pred { font-size: 19px; font-weight: 900; margin: 3px 0 8px; }
-  .bar-row { display: grid; grid-template-columns: 60px 1fr 38px; align-items: center; gap: 6px; margin-bottom: 3.5px; font-size: 11px; }
-  .bar-bg { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
-  .bar-fg { height: 100%; border-radius: 999px; transition: width .2s ease; }
-
-  .toast {
-    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
-    background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 999px;
-    font-size: 13px; font-weight: 800; box-shadow: 0 10px 26px rgba(15,23,42,0.25);
-    transition: transform .28s cubic-bezier(.22,1.2,.36,1); z-index: 99;
-  }
-  .toast.show { transform: translateX(-50%) translateY(0); }
+  .res-box.lb { border-top: 3px solid var(--rose); }
+  .res-box.cnn { border-top: 3px solid var(--blue); }
+  .res-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .res-pred { font-size: 1.08rem; font-weight: 900; }
+  .bar-row { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; font-weight: 700; }
+  .bar-lbl { width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-trk { flex: 1; height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s; }
+  .bar-val { width: 42px; text-align: right; color: #475569; font-variant-numeric: tabular-nums; }
+  .preview-row { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+  .preview-img { width: 72px; height: 72px; border-radius: 12px; background: #0f172a; border: 2px solid #cbd5e1; image-rendering: pixelated; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
 </style>
 </head>
 <body>
 <div class="wrap">
-
-  <!-- SIDE-BY-SIDE DUAL DYNAMIC NEURAL NETWORK GRAPHS -->
+  <!-- Side-by-Side Dynamic Network Graphs -->
   <div class="dual-net">
     <div class="net-card">
       <div class="net-hdr">
-        <span style="color:#e11d48">局所脳</span>
+        <span>🧠 Pure Local Brain（784→512・BP/Conv2d/Softmax ゼロ）</span>
+        <span class="kpi-pill good" id="kpi-lb">MNIST記憶維持: --%</span>
       </div>
-      <svg id="netSvgLb" class="net-svg" viewBox="0 0 580 215"></svg>
+      <svg class="net-svg" id="svg-lb" viewBox="0 0 560 210"></svg>
     </div>
     <div class="net-card cnn">
       <div class="net-hdr">
-        <span style="color:#2563eb">従来AI (CNN)</span>
+        <span>🔵 比較対象：PlainCNN（BP ＋ BatchNorm ＋ Softmax）</span>
+        <span class="kpi-pill cnn" id="kpi-cnn">MNIST記憶維持: --%</span>
       </div>
-      <svg id="netSvgCnn" class="net-svg" viewBox="0 0 580 215"></svg>
+      <svg class="net-svg" id="svg-cnn" viewBox="0 0 560 210"></svg>
     </div>
   </div>
 
-  <!-- MAIN 2-COLUMN WORKSPACE -->
   <div class="main-grid">
-    <!-- LEFT: TEACH -->
+    <!-- Left Panel: Teach Unlimited New Labels & Manage/Delete Existing Labels -->
     <div class="panel">
       <div class="panel-title">
         <div class="panel-title-left">
-          <span class="dot-num" style="background:linear-gradient(135deg,#f59e0b,#ea580c)">1</span>
-          <span>好きな記号を描いて教える</span>
+          <span class="dot-num" style="background:var(--rose);">1</span>
+          <span>新しいラベルを追加学習（上限なし）＆ 既存ラベル管理</span>
         </div>
-        <button class="btn btn-reset" onclick="resetNew()">🔄 最初からやり直す</button>
       </div>
-      <div class="pad-row">
+
+      <div class="teach-row">
         <div class="pad-frame">
-          <canvas id="teachPad" class="pad" width="176" height="176"></canvas>
+          <canvas class="pad" id="pad-teach" width="172" height="172"></canvas>
         </div>
-        <div class="pad-ctrl">
-          <div class="slot-row" id="slotRow"></div>
-          <input id="symName" class="name-inp" value="記号A" placeholder="名前">
-          <button class="btn btn-teach" onclick="teachCurrent()">✨ 教える</button>
-          <button class="btn btn-dark" onclick="clearCanvas('teachPad')">描き直す</button>
+        <div class="ctrl-col">
+          <label style="font-size:12px;font-weight:800;color:#475569;">覚えさせるラベル名（自由に何個でも追加可）</label>
+          <input class="name-inp" id="inp-name" type="text" placeholder="例: ★, ハート, △, あ, 自分の名前..." value="★" />
+          <div class="quick-tags">
+            <span class="qtag" onclick="pickName('★')">★</span>
+            <span class="qtag" onclick="pickName('♡')">♡</span>
+            <span class="qtag" onclick="pickName('△')">△</span>
+            <span class="qtag" onclick="pickName('□')">□</span>
+            <span class="qtag" onclick="pickName('✕')">✕</span>
+            <span class="qtag" onclick="pickName('あ')">あ</span>
+            <span class="qtag" onclick="pickName('Ω')">Ω</span>
+          </div>
+          <button class="btn btn-teach" id="btn-teach" onclick="doTeach()">⚡ 描いた絵をこのラベルで学習！</button>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-dark btn-sm" style="flex:1;" onclick="clearPad('pad-teach')">キャンバス消去</button>
+            <button class="btn btn-warn btn-sm" style="flex:1;" onclick="doClearBase()">0〜9を全部破棄</button>
+            <button class="btn btn-dark btn-sm" onclick="doReset()">初期リセット</button>
+          </div>
+          <div class="hint">
+            ※ 既存ラベル名（または下のチップ）を選ぶと追加学習、新しい名前を入れると<b>無制限に新クラスが誕生</b>します。
+          </div>
         </div>
       </div>
-      <div class="learned-grid" id="learnedGrid"></div>
+
+      <div class="cls-mgr">
+        <div class="cls-mgr-hdr">
+          <span id="cls-count-lbl">現在の記憶クラス（0個）— ✕ で個別破棄 / クリックで選択</span>
+        </div>
+        <div class="chip-list" id="chip-list"></div>
+      </div>
     </div>
 
-    <!-- RIGHT: TEST -->
+    <!-- Right Panel: Test on Unseen MNIST Digits OR Hand-Drawn Test Canvas -->
     <div class="panel">
       <div class="panel-title">
         <div class="panel-title-left">
-          <span class="dot-num" style="background:linear-gradient(135deg,#3b82f6,#6366f1)">2</span>
-          <span>写真や記号をテストする</span>
-        </div>
-      </div>
-      <div class="c10-btns" id="c10Btns"></div>
-      <div class="pad-row">
-        <div class="pad-frame">
-          <canvas id="testPad" class="pad" width="176" height="176"></canvas>
-        </div>
-        <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;justify-content:center">
-          <div style="display:flex;gap:8px">
-            <button class="btn btn-test" style="flex:1" onclick="testDraw()">⚡ 手描きを判定</button>
-            <button class="btn btn-dark" onclick="clearCanvas('testPad')">消去</button>
-          </div>
-          <div style="font-size:12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:7px 10px;font-weight:800;line-height:1.45">
-            ✏️ 絵をかいてみてもOK！（飛行機・自動車・鳥・猫など）
-          </div>
-          <div style="font-size:11.5px;color:#475569;font-weight:700" id="resSrc">上の写真ボタンを押すか、左枠に描いてください</div>
+          <span class="dot-num" style="background:var(--blue);">2</span>
+          <span>同時テスト（未見 MNIST 実データ ＆ 手描き入力）</span>
         </div>
       </div>
 
-      <div class="cmp-grid">
-        <div class="cmp-box">
-          <div class="cmp-hdr">局所脳</div>
-          <div class="cmp-pred" id="lbPred" style="color:#059669">--</div>
-          <div id="lbBars"></div>
+      <div style="font-size:12px;font-weight:800;color:#475569;margin-bottom:6px;">
+        未見 MNIST テスト数字（1,000枚からランダム出題）をクリック：
+      </div>
+      <div class="mnist-bar" id="mnist-bar"></div>
+
+      <div class="teach-row" style="align-items:center;">
+        <div class="pad-frame">
+          <canvas class="pad" id="pad-test" width="172" height="172" style="width:142px;height:142px;"></canvas>
         </div>
-        <div class="cmp-box cnn">
-          <div class="cmp-hdr">従来AI (CNN)</div>
-          <div class="cmp-pred" id="cnnPred" style="color:#2563eb">--</div>
-          <div id="cnnBars"></div>
+        <div class="ctrl-col">
+          <button class="btn btn-test" onclick="doTestDraw()">🔍 手描きテスト画像を両モデルで判定</button>
+          <button class="btn btn-dark btn-sm" onclick="clearPad('pad-test')">テストキャンバス消去</button>
+          <div class="preview-row" id="preview-row" style="display:none;">
+            <img class="preview-img" id="preview-img" />
+            <div>
+              <div style="font-size:12px;font-weight:900;color:#334155;" id="preview-src"></div>
+              <div class="hint" id="preview-note"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="res-grid">
+        <div class="res-box lb">
+          <div class="res-head">
+            <span style="font-size:12px;font-weight:900;color:#be123c;">Pure Local Brain 予測</span>
+            <span class="res-pred" id="lb-pred" style="color:#e11d48;">—</span>
+          </div>
+          <div id="lb-bars"></div>
+        </div>
+        <div class="res-box cnn">
+          <div class="res-head">
+            <span style="font-size:12px;font-weight:900;color:#1d4ed8;">PlainCNN (BP+Softmax) 予測</span>
+            <span class="res-pred" id="cnn-pred" style="color:#2563eb;">—</span>
+          </div>
+          <div id="cnn-bars"></div>
         </div>
       </div>
     </div>
   </div>
 </div>
 
-<div class="toast" id="toast"></div>
-
 <script>
-const C10 = ["飛行機","自動車","鳥","猫","鹿","犬","カエル","馬","船","トラック"];
-const C10_ICO = ["✈️","🚗","🐦","🐱","🦌","🐶","🐸","🐴","🚢","🚚"];
-const SLOT_NAMES = ["記号A", "記号B", "記号C"];
-const SID = (crypto.randomUUID ? crypto.randomUUID() : ('s-' + Math.random().toString(36).slice(2) + Date.now()));
-let curSlot = 0;
-let curNewClasses = [];
-let lastActiveLbId = -1;
-let lastActiveCnnId = -1;
-let lastPreviewImg = "";
-let newlyBornId = -1;
-let animSeq = 0;
-let lastEventMode = 'idle'; // 'test' | 'teach' | 'idle'
+let currentState = { classes: [], n_classes: 0, lb_mnist_acc: null, cnn_mnist_acc: null };
 
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 2000);
+function setupPad(id) {
+  const cvs = document.getElementById(id);
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, cvs.width, cvs.height);
+  let drawing = false;
+  function getPos(e) {
+    const r = cvs.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return [(cx - r.left) * (cvs.width / r.width), (cy - r.top) * (cvs.height / r.height)];
+  }
+  function start(e) {
+    e.preventDefault();
+    drawing = true;
+    const [x, y] = getPos(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 14;
+    ctx.lineTo(x + 0.1, y + 0.1);
+    ctx.stroke();
+  }
+  function move(e) {
+    if (!drawing) return;
+    e.preventDefault();
+    const [x, y] = getPos(e);
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+  function end() { drawing = false; }
+  cvs.addEventListener("mousedown", start);
+  cvs.addEventListener("mousemove", move);
+  window.addEventListener("mouseup", end);
+  cvs.addEventListener("touchstart", start, { passive: false });
+  cvs.addEventListener("touchmove", move, { passive: false });
+  window.addEventListener("touchend", end);
 }
 
-function initUI() {
-  document.getElementById('slotRow').innerHTML = SLOT_NAMES.map((nm, i) =>
-    `<button class="slot-btn ${i===curSlot?'active':''}" onclick="selectSlot(${i})">${nm}</button>`
-  ).join('');
-  document.getElementById('c10Btns').innerHTML = C10.map((nm, i) =>
-    `<button class="btn-c10" onclick="testCifar(${i})">${C10_ICO[i]} ${nm}</button>`
-  ).join('');
-}
-function selectSlot(i) { curSlot = i; document.getElementById('symName').value = SLOT_NAMES[i]; initUI(); }
-
-function setupPad(cvId, onEnd=null) {
-  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
-  let down = false;
-  ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
-  const xy = e => { const r = cv.getBoundingClientRect(); return [(e.clientX-r.left)*(cv.width/r.width), (e.clientY-r.top)*(cv.height/r.height)]; };
-  cv.addEventListener('pointerdown', e => { down = true; const [x,y]=xy(e); ctx.beginPath(); ctx.moveTo(x,y); });
-  cv.addEventListener('pointermove', e => {
-    if (!down) return; const [x,y]=xy(e);
-    ctx.strokeStyle='#ffffff'; ctx.lineWidth=11; ctx.lineCap='round'; ctx.lineJoin='round';
-    ctx.lineTo(x,y); ctx.stroke();
-  });
-  window.addEventListener('pointerup', () => { if (down) { down = false; if (onEnd) onEnd(); } });
-}
-function clearCanvas(cvId) {
-  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
-  ctx.fillStyle='#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
+function clearPad(id) {
+  const cvs = document.getElementById(id);
+  const ctx = cvs.getContext("2d");
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, 0, cvs.width, cvs.height);
 }
 
-async function api(url, body=null) {
-  const payload = Object.assign({sid: SID}, body || {});
-  const opt = {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)};
-  return await (await fetch(url, opt)).json();
+function pickName(nm) {
+  document.getElementById("inp-name").value = nm;
+  renderChips();
 }
 
-// CLEAN MINIMALIST DYNAMIC NETWORK DIAGRAM WITH SYNAPTIC SIGNAL ANIMATION
-function drawOneNetwork(svgId, activeId, palette, accentCol, isCnn=false) {
+function renderSvgNet(svgId, isLb, predId) {
   const svg = document.getElementById(svgId);
-  const t0 = (typeof svg.getCurrentTime === 'function') ? svg.getCurrentTime() : 0;
-  const playAnim = (animSeq > 0 && !!lastPreviewImg);
-  const layers = [
-    {x: 132, n: 5, col: palette[0]},
-    {x: 208, n: 6, col: palette[1]},
-    {x: 284, n: 6, col: palette[2]},
-    {x: 360, n: 6, col: palette[3]},
-    {x: 436, n: 6, col: palette[4]},
-  ];
+  const cls = currentState.classes || [];
+  const accent = isLb ? "#f43f5e" : "#3b82f6";
+  const hiddenColor = isLb ? "#fb7185" : "#60a5fa";
+  const layers = isLb
+    ? [{ x: 65, n: 6, lbl: "28×28 入力" }, { x: 255, n: 8, lbl: "512 局所隠れ層" }]
+    : [{ x: 65, n: 6, lbl: "28×28 入力" }, { x: 205, n: 7, lbl: "Conv+BN×3" }, { x: 335, n: 6, lbl: "256 FC" }];
+  const outX = 485;
 
-  const outNodes = [];
-  for (let i = 0; i < 10; i++) outNodes.push({id: i, name: C10[i], ico: C10_ICO[i], isNew: false});
-  for (const nc of curNewClasses) outNodes.push({id: nc.id, name: nc.name, ico: '★', isNew: true});
-
-  const getY = (i, n, y0=16, y1=198) => n === 1 ? (y0+y1)/2 : y0 + (i / (n - 1)) * (y1 - y0);
-  const gid = `glow_${svgId}`;
-  let out = `<defs>
-    <filter id="${gid}" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="2.4" result="blur"/>
-      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>`;
-  let pulses = '';
-
-  const addOrb = (x1, y1, x2, y2, col, delay, dur, r=3.3) => {
-    const b = (t0 + delay).toFixed(3);
-    const d = dur.toFixed(3);
-    pulses += `<circle r="${r}" fill="${col}" opacity="0" filter="url(#${gid})">
-      <animateMotion path="M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}" dur="${d}s" begin="${b}s" fill="freeze"/>
-      <animate attributeName="opacity" values="0;0.98;0.98;0" keyTimes="0;0.14;0.84;1" dur="${d}s" begin="${b}s" fill="freeze"/>
-    </circle>`;
-  };
-
-  // Input image thumbnail on left
-  if (lastPreviewImg) {
-    out += `<image href="${lastPreviewImg}" x="14" y="68" width="76" height="76" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 12px)"/>`;
-    out += `<rect x="14" y="68" width="76" height="76" rx="12" fill="none" stroke="${playAnim ? accentCol : '#cbd5e1'}" stroke-width="${playAnim ? 2.4 : 1.8}"/>`;
-  } else {
-    out += `<rect x="14" y="68" width="76" height="76" rx="12" fill="#0f172a"/>`;
-  }
-
-  // Input -> Layer 0
-  for (let j = 0; j < layers[0].n; j++) {
-    const ty = getY(j, layers[0].n, 32, 182);
-    out += `<line x1="90" y1="106" x2="${layers[0].x}" y2="${ty}" stroke="#cbd5e1" stroke-width="1.2" opacity="0.65"/>`;
-    if (playAnim) {
-      addOrb(90, 106, layers[0].x, ty, layers[0].col, 0.02 + (j % 3) * 0.025, 0.17, 3.2);
-    }
-  }
-
-  // Hidden layer connections
-  const seed = Math.abs((animSeq * 7 + (activeId >= 0 ? activeId * 3 : 1)) | 0);
-  for (let l = 0; l < layers.length - 1; l++) {
-    const a = layers[l], b = layers[l+1];
-    for (let i = 0; i < a.n; i++) {
-      const y1 = getY(i, a.n, 32, 182);
-      for (let j = 0; j < b.n; j++) {
-        if (Math.abs(i - j) <= 2) {
-          const y2 = getY(j, b.n, 32, 182);
-          out += `<line x1="${a.x}" y1="${y1}" x2="${b.x}" y2="${y2}" stroke="#cbd5e1" stroke-width="1.05" opacity="0.48"/>`;
-          if (playAnim) {
-            const tFwd = 0.14 + l * 0.14 + ((i + j) % 2) * 0.02;
-            if ((i + j + l + seed) % 3 === 0) {
-              addOrb(a.x, y1, b.x, y2, b.col, tFwd, 0.18, 3.0);
-            }
-            // Local Brain: immediate local bidirectional exchange between adjacent layers (NOT global end-to-end BP!)
-            if (!isCnn && ((i + j + l + seed + 1) % 3 === 0)) {
-              addOrb(b.x, y2, a.x, y1, a.col, tFwd + 0.10, 0.18, 2.7);
-            }
-          }
-        }
-      }
-    }
-  }
-
-  // Output connections
-  const outX = 502;
-  const nOut = outNodes.length;
-  const lastL = layers[layers.length - 1];
-  for (let k = 0; k < nOut; k++) {
-    const nd = outNodes[k];
-    const oy = getY(k, nOut, 15, 200);
-    const isAct = (nd.id === activeId);
-    const isBorn = (nd.id === newlyBornId);
-    for (let i = 0; i < lastL.n; i++) {
-      const y1 = getY(i, lastL.n, 32, 182);
-      if (isAct || isBorn || i % 2 === 0) {
-        const col = isAct ? (nd.isNew ? '#f59e0b' : accentCol) : (nd.isNew ? '#fbbf24' : '#cbd5e1');
-        out += `<line x1="${lastL.x}" y1="${y1}" x2="${outX}" y2="${oy}" stroke="${col}" stroke-width="${(isAct||isBorn)?2.0:0.9}" opacity="${(isAct||isBorn)?0.9:0.32}"/>`;
-        if (playAnim && (isAct || isBorn)) {
-          const outCol = nd.isNew ? '#f59e0b' : accentCol;
-          addOrb(lastL.x, y1, outX, oy, outCol, 0.70 + (i % 3) * 0.025, 0.20, 3.6);
-          if (!isCnn && i % 2 === 1) {
-            // Local Brain: local reciprocal handshake between top layer and active output neuron
-            addOrb(outX, oy, lastL.x, y1, outCol, 0.81 + (i % 3) * 0.02, 0.18, 2.9);
-          }
-          if (isCnn && lastEventMode === 'teach' && i % 2 === 0) {
-            // CNN: starts global red BP from output neuron
-            addOrb(outX, oy, lastL.x, y1, '#ef4444', 0.86, 0.16, 3.2);
-          }
-        }
-      }
-    }
-  }
-
-  // Render traveling signal orbs above synapses and below/across nodes
-  out += pulses;
-
-  // Hidden nodes (flash sequentially as the signal wave passes!)
-  for (let l = 0; l < layers.length; l++) {
-    const L = layers[l];
-    const flashDelay = (0.14 + l * 0.13).toFixed(2);
+  let html = "";
+  const nodePos = [];
+  for (const L of layers) {
+    const pts = [];
     for (let i = 0; i < L.n; i++) {
-      const cy = getY(i, L.n, 32, 182);
-      out += `<g class="${playAnim ? 'node-flash' : ''}" style="${playAnim ? `animation-delay:${flashDelay}s` : ''}">`;
-      out += `<circle cx="${L.x}" cy="${cy}" r="7.2" fill="#ffffff" stroke="${L.col}" stroke-width="2.3"/>`;
-      out += `<circle cx="${L.x}" cy="${cy}" r="2.8" fill="${L.col}" opacity="0.85"/>`;
-      out += `</g>`;
+      const y = 30 + ((i + 0.5) / L.n) * 150;
+      pts.push({ x: L.x, y });
+    }
+    nodePos.push(pts);
+  }
+
+  // Output nodes (handle 0..unlimited cleanly!)
+  const maxShow = 16;
+  const shown = cls.slice(0, maxShow);
+  const outPts = [];
+  for (let i = 0; i < shown.length; i++) {
+    const y = 24 + ((i + 0.5) / Math.max(1, shown.length)) * 164;
+    outPts.push({ x: outX, y, c: shown[i] });
+  }
+
+  // Edges between hidden layers
+  for (let l = 0; l < nodePos.length - 1; l++) {
+    for (const a of nodePos[l]) {
+      for (const b of nodePos[l + 1]) {
+        html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#cbd5e1" stroke-width="0.9" opacity="0.55"/>`;
+      }
+    }
+  }
+  // Edges to output nodes
+  const lastH = nodePos[nodePos.length - 1];
+  for (const o of outPts) {
+    const isHit = (predId != null && o.c.id === predId);
+    const col = isHit ? accent : (o.c.is_base ? "#cbd5e1" : "#fbbf24");
+    const sw = isHit ? 2.0 : (o.c.is_base ? 0.7 : 1.1);
+    const op = isHit ? 0.9 : 0.45;
+    for (const a of lastH) {
+      html += `<line x1="${a.x}" y1="${a.y}" x2="${o.x}" y2="${o.y}" stroke="${col}" stroke-width="${sw}" opacity="${op}"/>`;
     }
   }
 
-  // Output nodes (10 CIFAR + Dynamic New Neurons!)
-  for (let k = 0; k < nOut; k++) {
-    const nd = outNodes[k];
-    const oy = getY(k, nOut, 15, 200);
-    const isAct = (nd.id === activeId);
-    const isBorn = (nd.id === newlyBornId);
-    const fill = nd.isNew ? (isAct ? '#f59e0b' : '#fef3c7') : (isAct ? accentCol : '#ffffff');
-    const stroke = nd.isNew ? '#d97706' : (isAct ? accentCol : '#94a3b8');
-    const r = nd.isNew ? 6.8 : (isAct ? 6.6 : 5.0);
-
-    if (isAct || isBorn) {
-      out += `<circle cx="${outX}" cy="${oy}" r="8" fill="none" stroke="${nd.isNew ? '#f59e0b' : accentCol}" stroke-width="2" class="pulse-ring" style="${playAnim ? 'animation-delay:0.78s' : ''}"/>`;
+  // Draw hidden nodes
+  for (let l = 0; l < nodePos.length; l++) {
+    for (const p of nodePos[l]) {
+      html += `<circle cx="${p.x}" cy="${p.y}" r="6.5" fill="${l === 0 ? '#64748b' : hiddenColor}" stroke="#fff" stroke-width="1.5"/>`;
     }
-    out += `<g class="${isBorn ? 'node-pop' : ''}">`;
-    out += `<circle cx="${outX}" cy="${oy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
-    out += `<text x="${outX + 10}" y="${oy + 3.5}" font-size="${nd.isNew || isAct ? 10.5 : 9.5}" font-weight="${nd.isNew || isAct ? 900 : 700}" fill="${nd.isNew ? '#b45309' : (isAct ? accentCol : '#475569')}">${nd.ico}${nd.name}</text>`;
-    out += `</g>`;
+    html += `<text x="${layers[l].x}" y="200" text-anchor="middle" font-size="10.5" font-weight="800" fill="#475569">${layers[l].lbl}</text>`;
   }
 
-  svg.innerHTML = out;
+  // Draw output nodes
+  const rOut = shown.length > 12 ? 5.2 : 7.0;
+  for (const o of outPts) {
+    const isHit = (predId != null && o.c.id === predId);
+    const fill = isHit ? accent : (o.c.is_base ? "#94a3b8" : "#f59e0b");
+    html += `<circle cx="${o.x}" cy="${o.y}" r="${isHit ? rOut + 2 : rOut}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>`;
+    const nm = o.c.name.length > 6 ? o.c.name.slice(0, 6) + "…" : o.c.name;
+    html += `<text x="${o.x + 12}" y="${o.y + 3.5}" font-size="${shown.length > 12 ? 9.5 : 11}" font-weight="${isHit ? 900 : 700}" fill="${isHit ? accent : '#334155'}">${nm}</text>`;
+  }
+  const extra = cls.length > maxShow ? ` (+${cls.length - maxShow})` : "";
+  html += `<text x="${outX}" y="200" text-anchor="middle" font-size="10.5" font-weight="800" fill="#475569">出力 ${cls.length}クラス${extra}</text>`;
+  svg.innerHTML = html;
 }
 
-function drawBothNetworks() {
-  drawOneNetwork('netSvgLb',  lastActiveLbId,  ['#f43f5e','#ec4899','#d946ef','#8b5cf6','#10b981'], '#059669', false);
-  drawOneNetwork('netSvgCnn', lastActiveCnnId, ['#6366f1','#3b82f6','#0ea5e9','#06b6d4','#2563eb'], '#2563eb', true);
+function renderChips() {
+  const curName = document.getElementById("inp-name").value.trim();
+  const list = document.getElementById("chip-list");
+  const cls = currentState.classes || [];
+  document.getElementById("cls-count-lbl").textContent = `現在の記憶クラス（${cls.length}個）— ✕ で個別破棄 / クリックで選択`;
+
+  if (cls.length === 0) {
+    list.innerHTML = '<span class="hint">クラスがありません。上のキャンバスに描いて新しいラベルを追加してください！</span>';
+  } else {
+    list.innerHTML = cls.map((c) => {
+      const sel = c.name === curName ? " selected" : "";
+      const cust = c.is_base ? "" : " custom";
+      const img = c.thumb ? `<img src="${c.thumb}"/>` : "";
+      const cnt = c.is_base ? "" : ` (${c.count})`;
+      return `<span class="cls-chip${cust}${sel}" onclick="pickName(${JSON.stringify(c.name)})">
+        ${img}<span>${c.name}${cnt}</span>
+        <button class="cls-del" title="このラベルを破棄" onclick="event.stopPropagation(); doDelete(${c.id})">✕</button>
+      </span>`;
+    }).join("");
+  }
+
+  // Update MNIST test digit buttons (disable deleted digits)
+  const activeDigits = new Set(cls.filter((c) => c.is_base).map((c) => c.base_digit));
+  const bar = document.getElementById("mnist-bar");
+  let bhtml = "";
+  for (let d = 0; d <= 9; d++) {
+    const dis = activeDigits.has(d) ? "" : " disabled title='破棄済み'";
+    bhtml += `<button class="digit-btn"${dis} onclick="doTestMnist(${d})">${d}</button>`;
+  }
+  bar.innerHTML = bhtml;
 }
 
-function renderState(st) {
-  curNewClasses = st.new_classes;
-  drawBothNetworks();
-  document.getElementById('learnedGrid').innerHTML = st.new_classes.map(c => `
-    <div class="learned-card">
-      <img src="${c.thumb}"/>
-      <div style="font-size:11.5px;font-weight:900;color:#b45309">★ ${c.name}</div>
-      <div style="font-size:10px;color:#059669;font-weight:800">${c.count}回</div>
+function applyState(st, predLb = null, predCnn = null) {
+  currentState = st;
+  const kLb = document.getElementById("kpi-lb");
+  const kCnn = document.getElementById("kpi-cnn");
+  if (st.lb_mnist_acc == null) {
+    kLb.textContent = "既存MNISTなし（カスタムのみ）";
+    kLb.className = "kpi-pill good";
+    kCnn.textContent = "既存MNISTなし（カスタムのみ）";
+    kCnn.className = "kpi-pill cnn";
+  } else {
+    kLb.textContent = `MNIST記憶維持: ${st.lb_mnist_acc.toFixed(1)}%`;
+    kLb.className = "kpi-pill " + (st.lb_mnist_acc >= 85 ? "good" : "drop");
+    kCnn.textContent = `MNIST記憶維持: ${st.cnn_mnist_acc.toFixed(1)}%`;
+    kCnn.className = "kpi-pill " + (st.cnn_mnist_acc >= 85 ? "cnn" : "drop");
+  }
+  renderChips();
+  renderSvgNet("svg-lb", true, predLb);
+  renderSvgNet("svg-cnn", false, predCnn);
+}
+
+function renderBars(elId, rows, color) {
+  const sorted = rows.slice().sort((a, b) => b.score - a.score).slice(0, 12);
+  document.getElementById(elId).innerHTML = sorted.map((r) => `
+    <div class="bar-row">
+      <div class="bar-lbl" title="${r.name}">${r.is_new ? "★" : ""}${r.name}</div>
+      <div class="bar-trk"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, r.score))}%;background:${r.is_new ? '#f59e0b' : color};"></div></div>
+      <div class="bar-val">${r.score.toFixed(1)}%</div>
     </div>
-  `).join('');
+  `).join("");
 }
 
-function renderBars(elId, rows, bestId, hiCol) {
-  document.getElementById(elId).innerHTML = rows.map(row => {
-    const isTop = (row.id === bestId);
-    const col = isTop ? (row.is_new ? '#f59e0b' : hiCol) : (row.is_new ? '#fcd34d' : '#cbd5e1');
-    return `
-      <div class="bar-row">
-        <span style="text-align:right;font-weight:${isTop?900:700};color:${isTop?'#0f172a':(row.is_new?'#b45309':'#64748b')}">${row.name}</span>
-        <div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, row.score)}%;background:${col}"></div></div>
-        <span style="text-align:right;font-family:monospace;font-weight:${isTop?900:600};color:${isTop?'#0f172a':'#64748b'}">${row.score.toFixed(0)}%</span>
-      </div>`;
-  }).join('');
+function showPred(res) {
+  if (res.empty) {
+    alert(res.msg);
+    return;
+  }
+  document.getElementById("preview-row").style.display = "flex";
+  document.getElementById("preview-img").src = res.img;
+  document.getElementById("preview-src").textContent = res.source;
+  document.getElementById("preview-note").textContent = `全 ${res.n_classes} クラスから同時判定`;
+  document.getElementById("lb-pred").textContent = res.lb_pred_name;
+  document.getElementById("cnn-pred").textContent = res.cnn_pred_name;
+  renderBars("lb-bars", res.lb_rows, "#f43f5e");
+  renderBars("cnn-bars", res.cnn_rows, "#3b82f6");
+  renderSvgNet("svg-lb", true, res.lb_pred_id);
+  renderSvgNet("svg-cnn", false, res.cnn_pred_id);
 }
 
-function renderResult(r) {
-  lastActiveLbId = r.lb_pred_id;
-  lastActiveCnnId = r.cnn_pred_id;
-  lastPreviewImg = r.img;
-  newlyBornId = -1;
-  lastEventMode = 'test';
-  animSeq++;
-  drawBothNetworks();
-
-  document.getElementById('resSrc').textContent = r.source;
-  document.getElementById('lbPred').textContent = r.lb_pred_name;
-  document.getElementById('lbPred').style.color = r.lb_is_new ? '#d97706' : '#059669';
-  document.getElementById('cnnPred').textContent = r.cnn_pred_name;
-  document.getElementById('cnnPred').style.color = r.cnn_is_new ? '#d97706' : '#2563eb';
-  renderBars('lbBars',  r.lb_rows,  r.lb_pred_id,  '#10b981');
-  renderBars('cnnBars', r.cnn_rows, r.cnn_pred_id, '#3b82f6');
+async function apiPost(path, body) {
+  const r = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  });
+  return r.json();
 }
 
-async function teachCurrent() {
-  const cv = document.getElementById('teachPad');
-  const dataUrl = cv.toDataURL('image/png');
-  const nm = document.getElementById('symName').value.trim() || SLOT_NAMES[curSlot];
-  SLOT_NAMES[curSlot] = nm;
-  const targetId = 10 + curSlot;
-  const existed = curNewClasses.some(c => c.id === targetId);
-  lastPreviewImg = dataUrl;
-  const st = await api('/api/teach', {slot: curSlot, name: nm, data_url: dataUrl});
-  newlyBornId = targetId;
-  lastActiveLbId = targetId;
-  lastActiveCnnId = targetId;
-  lastEventMode = 'teach';
-  animSeq++;
-  renderState(st);
-  clearCanvas('teachPad');
-  initUI();
-  showToast(existed ? `✨「${nm}」を強化しました` : `🎉 新ニューロン「★${nm}」が誕生！`);
+async function doTeach() {
+  const name = document.getElementById("inp-name").value.trim();
+  if (!name) { alert("ラベル名を入力してください！"); return; }
+  const data_url = document.getElementById("pad-teach").toDataURL("image/png");
+  const st = await apiPost("/api/teach", { name, data_url });
+  applyState(st);
 }
 
-async function resetNew() {
-  newlyBornId = -1; lastActiveLbId = -1; lastActiveCnnId = -1;
-  lastEventMode = 'idle'; animSeq = 0;
-  renderState(await api('/api/reset', {}));
+async function doDelete(id) {
+  const st = await apiPost("/api/delete_class", { id });
+  applyState(st);
 }
-async function testDraw() { renderResult(await api('/api/test_draw', {data_url: document.getElementById('testPad').toDataURL('image/png')})); }
-async function testCifar(c) { renderResult(await api('/api/test_cifar', {cls: c})); }
 
-initUI();
-setupPad('teachPad');
-setupPad('testPad', testDraw);
-(async () => {
-  renderState(await api('/api/state'));
-  await testCifar(3);
-})();
+async function doClearBase() {
+  const st = await apiPost("/api/clear_base", {});
+  applyState(st);
+}
+
+async function doReset() {
+  const st = await apiPost("/api/reset", {});
+  applyState(st);
+}
+
+async function doTestDraw() {
+  const data_url = document.getElementById("pad-test").toDataURL("image/png");
+  const res = await apiPost("/api/test_draw", { data_url });
+  showPred(res);
+}
+
+async function doTestMnist(digit) {
+  const res = await apiPost("/api/test_mnist", { digit });
+  showPred(res);
+}
+
+window.addEventListener("load", async () => {
+  setupPad("pad-teach");
+  setupPad("pad-test");
+  const st = await apiPost("/api/state", {});
+  applyState(st);
+});
 </script>
 </body>
 </html>
