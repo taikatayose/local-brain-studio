@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script src="../shared/weights.js"></script>
+<script src="../shared/vision_audio.js"></script>
+<script src="../shared/fetch_shim.js"></script>
+<script src="./multimodal_engine.js"></script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>局所脳 視覚⇄聴覚 スタジオ</title>
+<style>
+  :root {
+    --bg1: #fff7fb; --bg2: #f0f9ff;
+    --card: #ffffff; --ink: #0f172a; --muted: #64748b; --border: #e2e8f0;
+    --rose: #f43f5e; --amber: #f59e0b; --mint: #10b981; --blue: #3b82f6; --violet: #8b5cf6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--ink);
+    background: radial-gradient(circle at 12% 8%, #ffe4ef 0%, transparent 40%),
+                radial-gradient(circle at 88% 10%, #e0f2fe 0%, transparent 42%),
+                linear-gradient(180deg, var(--bg1), var(--bg2));
+    font-family: 'Segoe UI', 'Hiragino Sans', 'Meiryo', system-ui, sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 14px 16px 28px; }
+
+  /* TOP BIDIRECTIONAL MULTIMODAL BRAIN SVG */
+  .brain-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 22px;
+    padding: 12px 16px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+    margin-bottom: 14px;
+    border-top: 4px solid var(--violet);
+  }
+  .brain-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px; padding: 0 4px; font-size: 13.5px; font-weight: 900;
+  }
+  svg.brain-svg {
+    width: 100%; height: 220px; display: block;
+    background: linear-gradient(90deg, #fff5f8 0%, #faf8ff 50%, #f0f9ff 100%);
+    border-radius: 15px;
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.2); opacity: 0; }
+    70% { transform: scale(1.24); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes pulseRing {
+    0% { r: 9; opacity: 0.92; }
+    100% { r: 23; opacity: 0; }
+  }
+  @keyframes nodeFlash {
+    0% { transform: scale(1); filter: brightness(1); }
+    45% { transform: scale(1.42); filter: brightness(1.3); }
+    100% { transform: scale(1); filter: brightness(1); }
+  }
+  .node-pop { transform-box: fill-box; transform-origin: center; animation: popIn .45s cubic-bezier(.22,1.2,.36,1); }
+  .pulse-ring { animation: pulseRing 1.15s ease-out infinite; }
+  .node-flash { transform-box: fill-box; transform-origin: center; animation: nodeFlash .34s ease-out both; }
+
+  .main-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 14px; }
+  @media (max-width: 920px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 16px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
+  }
+  .panel-title {
+    font-size: 15px; font-weight: 900; color: var(--ink); margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .panel-title-left { display: flex; align-items: center; gap: 8px; }
+  .dot-num {
+    width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 900;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .teach-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .pad-frame {
+    background: #0f172a; padding: 6px; border-radius: 16px;
+    box-shadow: 0 8px 20px rgba(15,23,42,0.14); flex-shrink: 0;
+  }
+  canvas.pad {
+    width: 164px; height: 164px; background: #090d16; border-radius: 11px;
+    cursor: crosshair; touch-action: none; display: block;
+  }
+  canvas.pad-sm {
+    width: 136px; height: 136px; background: #090d16; border-radius: 11px;
+    cursor: crosshair; touch-action: none; display: block;
+  }
+  .ctrl-col { flex: 1; min-width: 195px; display: flex; flex-direction: column; gap: 8px; }
+
+  .slot-row { display: flex; gap: 6px; }
+  .slot-btn {
+    flex: 1; background: #e2e8f0; border: 1.5px solid #cbd5e1; color: #1e293b;
+    padding: 7px 4px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .slot-btn.active {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: #fbbf24; color: #fff;
+  }
+  input.name-inp {
+    background: #f8fafc; border: 1.5px solid #cbd5e1; color: var(--ink);
+    padding: 8px 11px; border-radius: 10px; font-size: 13px; font-weight: 800; width: 100%;
+  }
+
+  button.btn {
+    border: none; border-radius: 11px; padding: 10px 13px; font-size: 13px;
+    font-weight: 800; cursor: pointer; color: #fff; transition: transform .08s, filter .15s;
+  }
+  button.btn:hover { filter: brightness(1.06); }
+  button.btn:active { transform: scale(0.97); }
+  .btn-mic   { background: linear-gradient(135deg, #0ea5e9, #6366f1); box-shadow: 0 6px 16px rgba(14,165,233,0.26); }
+  .btn-mic.rec { background: linear-gradient(135deg, #ef4444, #dc2626); animation: pulseRec .7s ease-in-out infinite alternate; }
+  @keyframes pulseRec { from { filter: brightness(1); } to { filter: brightness(1.25); } }
+  .btn-teach { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 6px 16px rgba(244,63,94,0.28); }
+  .btn-test  { background: linear-gradient(135deg, #8b5cf6, #6366f1); box-shadow: 0 6px 16px rgba(139,92,246,0.25); }
+  .btn-dark  { background: #334155; color: #ffffff; box-shadow: 0 4px 10px rgba(15,23,42,0.16); }
+  .btn-reset { background: #1e293b; color: #ffffff; padding: 6px 12px; font-size: 12px; border-radius: 9px; }
+
+  .demo-snd-row { display: flex; gap: 5px; }
+  .btn-snd {
+    flex: 1; background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b;
+    padding: 6px 4px; border-radius: 9px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
+  .btn-snd:hover { background: #e0f2fe; border-color: #38bdf8; color: #0369a1; }
+  .btn-snd.sel { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+
+  .learned-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  @media (max-width: 560px) { .learned-grid { grid-template-columns: repeat(2, 1fr); } }
+  .concept-card {
+    background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 14px;
+    padding: 8px 6px; text-align: center;
+  }
+  .concept-imgs { display: flex; gap: 4px; justify-content: center; margin-bottom: 4px; }
+  .concept-imgs img { width: 42px; height: 42px; border-radius: 7px; background: #0f172a; }
+  .btn-play {
+    background: #0f172a; color: #fff; border: none; border-radius: 7px;
+    padding: 3px 8px; font-size: 10.5px; font-weight: 800; cursor: pointer; margin-top: 3px;
+  }
+
+  .test-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .test-split { grid-template-columns: 1fr; } }
+  .sub-box {
+    background: #fafbff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 12px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .sub-box.a2v { border-top: 4px solid var(--blue); }
+  .sub-box.v2a { border-top: 4px solid var(--rose); }
+  .sub-hdr { font-size: 13px; font-weight: 900; color: var(--ink); }
+
+  .recall-stage {
+    margin-top: 12px; background: #ffffff; border: 1.5px solid #e2e8f0;
+    border-radius: 16px; padding: 12px 14px;
+    display: grid; grid-template-columns: 130px 1fr; gap: 14px; align-items: center;
+  }
+  .recall-thumb {
+    text-align: center;
+  }
+  .recall-thumb img {
+    width: 96px; height: 96px; border-radius: 14px; background: #0f172a;
+    border: 2px solid #f59e0b; display: block; margin: 0 auto 4px;
+  }
+  .bar-row { display: grid; grid-template-columns: 62px 1fr 38px; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 11.5px; }
+  .bar-bg { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .bar-fg { height: 100%; border-radius: 999px; transition: width .22s ease; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 999px;
+    font-size: 13px; font-weight: 800; box-shadow: 0 10px 26px rgba(15,23,42,0.25);
+    transition: transform .28s cubic-bezier(.22,1.2,.36,1); z-index: 99;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- BIDIRECTIONAL VISION <-> ASSOCIATION <-> AUDIO LOCAL BRAIN -->
+  <div class="brain-card">
+    <div class="brain-hdr">
+      <span style="color:#e11d48">👁️ 視覚局所脳</span>
+      <span style="color:#d97706">⇄ 連合野（概念ニューロン） ⇄</span>
+      <span style="color:#0284c7">聴覚局所脳 👂</span>
+    </div>
+    <svg id="brainSvg" class="brain-svg" viewBox="0 0 960 220"></svg>
+  </div>
+
+  <div class="main-grid">
+    <!-- LEFT: TEACH VISION + AUDIO PAIR -->
+    <div class="panel">
+      <div class="panel-title">
+        <div class="panel-title-left">
+          <span class="dot-num" style="background:linear-gradient(135deg,#f43f5e,#f59e0b)">1</span>
+          <span>絵と声を見聞きさせる（ラベルなし）</span>
+        </div>
+        <button class="btn btn-reset" onclick="resetAll()">↺ 記憶をリセット</button>
+      </div>
+
+      <div class="teach-row">
+        <div>
+          <div class="pad-frame">
+            <canvas id="teachPad" class="pad" width="164" height="164"></canvas>
+          </div>
+          <button class="btn btn-dark" style="width:100%;margin-top:7px;padding:7px" onclick="clearCanvas('teachPad')">絵を描き直す</button>
+        </div>
+
+        <div class="ctrl-col">
+          <div style="font-size:12px;color:#64748b;font-weight:800;line-height:1.45;background:#f8fafc;border:1px solid #e2e8f0;border-radius:11px;padding:8px 10px">
+            🧠 連合野（32ニューロン）の発火パターンは自発的学習に任せます。思い出すときは連合野の発火ベクトル距離が最も近い体験を想起します
+          </div>
+
+          <button class="btn btn-mic" id="teachMicBtn" onclick="recordForTeach()">🎤 声を録音（1.3秒）</button>
+          <div id="teachAudioStatus" style="font-size:11.5px;font-weight:800;color:#475569">音声：未録音（マイクで録音してください）</div>
+
+          <button class="btn btn-teach" onclick="experiencePair()">✨ 見聞きさせる（自律学習）</button>
+        </div>
+      </div>
+
+      <div class="learned-grid" id="learnedGrid"></div>
+    </div>
+
+    <!-- RIGHT: BIDIRECTIONAL RECALL TEST -->
+    <div class="panel">
+      <div class="panel-title">
+        <div class="panel-title-left">
+          <span class="dot-num" style="background:linear-gradient(135deg,#3b82f6,#8b5cf6)">2</span>
+          <span>双方向に思い出させる</span>
+        </div>
+      </div>
+
+      <div class="test-split">
+        <!-- AUDIO -> VISION -->
+        <div class="sub-box a2v">
+          <div class="sub-hdr">👂 声 → 絵を思い出す</div>
+          <button class="btn btn-mic" id="testMicBtn" onclick="testFromMic()">🎤 声を聞かせる（1.3秒）</button>
+          <div style="font-size:11px;color:#64748b;font-weight:700">教えた声や音を聞かせると、結びついた絵を思い出します</div>
+        </div>
+
+        <!-- VISION -> AUDIO -->
+        <div class="sub-box v2a">
+          <div class="sub-hdr">👁️ 絵 → 声を思い出す</div>
+          <div style="display:flex;gap:10px;align-items:center">
+            <div class="pad-frame" style="padding:5px">
+              <canvas id="testPad" class="pad-sm" width="136" height="136"></canvas>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;gap:7px">
+              <button class="btn btn-test" onclick="testFromDrawing()">⚡ 絵を見せる</button>
+              <button class="btn btn-dark" style="padding:7px" onclick="clearCanvas('testPad')">消去</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="recall-stage" id="recallStage">
+        <div class="recall-thumb">
+          <img id="recallImg" src="" style="visibility:hidden"/>
+          <div id="recallTitle" style="font-size:13px;font-weight:900;color:#64748b">まだ結果がありません</div>
+        </div>
+        <div>
+          <div id="recallDir" style="font-size:12px;font-weight:900;color:#475569;margin-bottom:6px">
+            まず左で「絵＋声」を 1〜3 組教えてみてください！
+          </div>
+          <div id="recallBars"></div>
+          <button id="replayBtn" class="btn-play" style="display:none;margin-top:6px;padding:6px 12px;font-size:12px" onclick="playLastRecalled()">🔊 思い出した声をもう一度再生</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SID = (crypto.randomUUID ? crypto.randomUUID() : ('mm-' + Math.random().toString(36).slice(2) + Date.now()));
+let poolState = Array.from({length: 32}, (_, j) => ({id: j, age: 0, z: 0}));
+let curEngrams = [];
+let teachAudioPayload = null;
+let lastVisImg = "";
+let lastAudSpec = "";
+let animSeq = 0;
+let animMode = 'idle'; // 'teach' | 'a2v' | 'v2a' | 'idle'
+let lastRecalledWav = "";
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function playWav(dataUrl) {
+  if (!dataUrl) return;
+  try { const a = new Audio(dataUrl); a.play().catch(()=>{}); } catch(e) {}
+}
+function playLastRecalled() { playWav(lastRecalledWav); }
+
+function setupPad(cvId) {
+  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
+  let down = false;
+  ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const xy = e => { const r = cv.getBoundingClientRect(); return [(e.clientX-r.left)*(cv.width/r.width), (e.clientY-r.top)*(cv.height/r.height)]; };
+  cv.addEventListener('pointerdown', e => { down = true; const [x,y]=xy(e); ctx.beginPath(); ctx.moveTo(x,y); });
+  cv.addEventListener('pointermove', e => {
+    if (!down) return; const [x,y]=xy(e);
+    ctx.strokeStyle='#ffffff'; ctx.lineWidth=10; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.lineTo(x,y); ctx.stroke();
+  });
+  window.addEventListener('pointerup', () => { down = false; });
+}
+function clearCanvas(cvId) {
+  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
+  ctx.fillStyle='#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
+}
+
+async function api(url, body=null) {
+  const payload = Object.assign({sid: SID}, body || {});
+  const res = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+  return await res.json();
+}
+
+// PURE WEB AUDIO API MICROPHONE RECORDER -> 16kHz INT16 PCM BASE64
+async function recordMicPcm16(btnId, durMs=1300) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast('マイクが使えない環境です（お試し音ボタンを使えます）');
+    return null;
+  }
+  const btn = document.getElementById(btnId);
+  const origTxt = btn.textContent;
+  btn.classList.add('rec');
+  btn.textContent = '🔴 録音中... 話してください！';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AudioCtx();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    src.connect(proc); proc.connect(ctx.destination);
+
+    await new Promise(r => setTimeout(r, durMs));
+
+    proc.disconnect(); src.disconnect();
+    stream.getTracks().forEach(t => t.stop());
+    const inRate = ctx.sampleRate;
+    await ctx.close();
+
+    let total = 0; chunks.forEach(c => total += c.length);
+    const merged = new Float32Array(total);
+    let off = 0; chunks.forEach(c => { merged.set(c, off); off += c.length; });
+
+    // Downsample to 16000 Hz
+    const outRate = 16000;
+    const ratio = inRate / outRate;
+    const outLen = Math.max(1, Math.floor(merged.length / ratio));
+    const pcm16 = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const v = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+      pcm16[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    const bytes = new Uint8Array(pcm16.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  } catch (err) {
+    showToast('マイク許可が必要です（お試し音でも遊べます）');
+    return null;
+  } finally {
+    btn.classList.remove('rec');
+    btn.textContent = origTxt;
+  }
+}
+
+async function recordForTeach() {
+  const b64 = await recordMicPcm16('teachMicBtn', 1300);
+  if (b64) {
+    teachAudioPayload = { pcm16_b64: b64 };
+    document.getElementById('teachAudioStatus').textContent = '音声：✅ マイク録音済み！';
+    document.getElementById('teachAudioStatus').style.color = '#059669';
+    document.querySelectorAll('#teachDemoRow .btn-snd').forEach(b => b.classList.remove('sel'));
+  }
+}
+
+function pickDemoSound(target, k) {
+  const names = ['🔔 ベル', '🎵 ピュイ', '🥁 ドン'];
+  teachAudioPayload = { demo_kind: k };
+  document.getElementById('teachAudioStatus').textContent = `音声：✅ ${names[k]} を選択中`;
+  document.getElementById('teachAudioStatus').style.color = '#0284c7';
+  document.querySelectorAll('#teachDemoRow .btn-snd').forEach((b, idx) => b.classList.toggle('sel', idx === k));
+}
+
+// BIDIRECTIONAL MULTIMODAL BRAIN SVG (VISION <-> CONCEPT HUB <-> AUDIO)
+function drawMultimodalBrain() {
+  const svg = document.getElementById('brainSvg');
+  const t0 = (typeof svg.getCurrentTime === 'function') ? svg.getCurrentTime() : 0;
+  const playAnim = (animSeq > 0 && animMode !== 'idle');
+
+  // 3 visual hidden layers (left -> center) & 3 auditory hidden layers (right -> center)
+  const visLayers = [
+    {x: 155, n: 5, col: '#f43f5e'},
+    {x: 245, n: 6, col: '#ec4899'},
+    {x: 335, n: 6, col: '#a855f7'},
+  ];
+  const audLayers = [
+    {x: 805, n: 5, col: '#0ea5e9'},
+    {x: 715, n: 6, col: '#3b82f6'},
+    {x: 625, n: 6, col: '#6366f1'},
+  ];
+  const hubX = 480;
+  const getY = (i, n, y0=30, y1=190) => n === 1 ? (y0+y1)/2 : y0 + (i / (n - 1)) * (y1 - y0);
+
+  let out = `<defs>
+    <filter id="glowMM" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="2.5" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>`;
+  let pulses = '';
+  const addOrb = (x1, y1, x2, y2, col, delay, dur, r=3.5) => {
+    const b = (t0 + delay).toFixed(3), d = dur.toFixed(3);
+    pulses += `<circle r="${r}" fill="${col}" opacity="0" filter="url(#glowMM)">
+      <animateMotion path="M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}" dur="${d}s" begin="${b}s" fill="freeze"/>
+      <animate attributeName="opacity" values="0;0.98;0.98;0" keyTimes="0;0.14;0.84;1" dur="${d}s" begin="${b}s" fill="freeze"/>
+    </circle>`;
+  };
+
+  // Left: Vision Image box
+  if (lastVisImg) {
+    out += `<image href="${lastVisImg}" x="18" y="66" width="84" height="84" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 14px)"/>`;
+    out += `<rect x="18" y="66" width="84" height="84" rx="14" fill="none" stroke="${animMode==='a2v' ? '#f59e0b' : '#f43f5e'}" stroke-width="2.4"/>`;
+  } else {
+    out += `<rect x="18" y="66" width="84" height="84" rx="14" fill="#0f172a"/>`;
+  }
+
+  // Right: Audio Spectrogram box
+  if (lastAudSpec) {
+    out += `<image href="${lastAudSpec}" x="858" y="66" width="84" height="84" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 14px)"/>`;
+    out += `<rect x="858" y="66" width="84" height="84" rx="14" fill="none" stroke="${animMode==='v2a' ? '#f59e0b' : '#0ea5e9'}" stroke-width="2.4"/>`;
+  } else {
+    out += `<rect x="858" y="66" width="84" height="84" rx="14" fill="#0f172a"/>`;
+  }
+
+  // Input -> Layer 0 synapses (both sides)
+  for (let j = 0; j < visLayers[0].n; j++) {
+    const ty = getY(j, visLayers[0].n);
+    out += `<line x1="102" y1="108" x2="${visLayers[0].x}" y2="${ty}" stroke="#cbd5e1" stroke-width="1.2" opacity="0.65"/>`;
+    if (playAnim && (animMode === 'teach' || animMode === 'v2a')) {
+      addOrb(102, 108, visLayers[0].x, ty, '#f43f5e', 0.02 + (j%3)*0.02, 0.16, 3.3);
+    } else if (playAnim && animMode === 'a2v') {
+      // Top-down recalled visual image!
+      addOrb(visLayers[0].x, ty, 102, 108, '#f59e0b', 1.02 + (j%3)*0.02, 0.18, 3.5);
+    }
+  }
+  for (let j = 0; j < audLayers[0].n; j++) {
+    const ty = getY(j, audLayers[0].n);
+    out += `<line x1="858" y1="108" x2="${audLayers[0].x}" y2="${ty}" stroke="#cbd5e1" stroke-width="1.2" opacity="0.65"/>`;
+    if (playAnim && (animMode === 'teach' || animMode === 'a2v')) {
+      addOrb(858, 108, audLayers[0].x, ty, '#0ea5e9', 0.02 + (j%3)*0.02, 0.16, 3.3);
+    } else if (playAnim && animMode === 'v2a') {
+      // Top-down recalled voice!
+      addOrb(audLayers[0].x, ty, 858, 108, '#f59e0b', 1.02 + (j%3)*0.02, 0.18, 3.5);
+    }
+  }
+
+  // Helper to draw side hidden connections with local bidirectional pulses
+  const seed = Math.abs(animSeq * 7 + 5);
+  const drawSideLinks = (layers, side) => {
+    for (let l = 0; l < layers.length - 1; l++) {
+      const a = layers[l], b = layers[l+1];
+      for (let i = 0; i < a.n; i++) {
+        const y1 = getY(i, a.n);
+        for (let j = 0; j < b.n; j++) {
+          if (Math.abs(i - j) <= 2) {
+            const y2 = getY(j, b.n);
+            out += `<line x1="${a.x}" y1="${y1}" x2="${b.x}" y2="${y2}" stroke="#cbd5e1" stroke-width="1.05" opacity="0.45"/>`;
+            if (!playAnim) continue;
+            const goingIn = (animMode === 'teach') || (side === 'vis' && animMode === 'v2a') || (side === 'aud' && animMode === 'a2v');
+            const goingOut = (side === 'vis' && animMode === 'a2v') || (side === 'aud' && animMode === 'v2a');
+            if (goingIn) {
+              const tF = 0.16 + l * 0.16 + ((i+j)%2)*0.02;
+              if ((i+j+l+seed) % 3 === 0) addOrb(a.x, y1, b.x, y2, b.col, tF, 0.18, 3.2);
+              if ((i+j+l+seed+1) % 3 === 0) addOrb(b.x, y2, a.x, y1, a.col, tF + 0.10, 0.17, 2.7);
+            } else if (goingOut) {
+              const revL = (layers.length - 2) - l;
+              const tR = 0.72 + revL * 0.15 + ((i+j)%2)*0.02;
+              if ((i+j+l+seed) % 3 === 0) addOrb(b.x, y2, a.x, y1, '#f59e0b', tR, 0.18, 3.3);
+              if ((i+j+l+seed+1) % 3 === 0) addOrb(a.x, y1, b.x, y2, b.col, tR + 0.10, 0.16, 2.6);
+            }
+          }
+        }
+      }
+    }
+  };
+  drawSideLinks(visLayers, 'vis');
+  drawSideLinks(audLayers, 'aud');
+
+  // Center Association Cortex: ALL 32 Pre-Wired Neurons (4 columns x 8 rows)
+  // Continuous spontaneous firing rate nd.z in [0, 1] (ZERO forced k-WTA!)
+  const vTop = visLayers[visLayers.length - 1];
+  const aTop = audLayers[audLayers.length - 1];
+  const poolPos = (idx) => {
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    return { x: 432 + col * 32, y: 24 + (row / 7) * 172 };
+  };
+
+  for (let k = 0; k < poolState.length; k++) {
+    const nd = poolState[k];
+    const p = poolPos(k);
+    const z = nd.z || 0;
+    const isFiring = (z > 0.12);
+    const isAwake = (nd.age > 0.05);
+    for (let i = 0; i < vTop.n; i++) {
+      const yv = getY(i, vTop.n), ya = getY(i, aTop.n);
+      if ((isFiring && i % 2 === 0) || (!isFiring && i === (k % vTop.n))) {
+        const strokeCol = isFiring ? '#f59e0b' : (isAwake ? '#fde68a' : '#cbd5e1');
+        const sw = isFiring ? (0.9 + 1.5 * z) : 0.6;
+        const op = isFiring ? (0.35 + 0.6 * z) : 0.18;
+        out += `<line x1="${vTop.x}" y1="${yv}" x2="${p.x}" y2="${p.y}" stroke="${strokeCol}" stroke-width="${sw.toFixed(2)}" opacity="${op.toFixed(2)}"/>`;
+        out += `<line x1="${aTop.x}" y1="${ya}" x2="${p.x}" y2="${p.y}" stroke="${strokeCol}" stroke-width="${sw.toFixed(2)}" opacity="${op.toFixed(2)}"/>`;
+        if (playAnim && z > 0.35 && i % 2 === 0) {
+          if (animMode === 'teach') {
+            addOrb(vTop.x, yv, p.x, p.y, '#f43f5e', 0.46 + (i%3)*0.02, 0.20, 3.2);
+            addOrb(aTop.x, ya, p.x, p.y, '#0ea5e9', 0.46 + (i%3)*0.02, 0.20, 3.2);
+          } else if (animMode === 'a2v') {
+            addOrb(aTop.x, ya, p.x, p.y, '#3b82f6', 0.46 + (i%3)*0.02, 0.19, 3.2);
+            addOrb(p.x, p.y, vTop.x, yv, '#f59e0b', 0.62 + (i%3)*0.02, 0.19, 3.3);
+          } else if (animMode === 'v2a') {
+            addOrb(vTop.x, yv, p.x, p.y, '#ec4899', 0.46 + (i%3)*0.02, 0.19, 3.2);
+            addOrb(p.x, p.y, aTop.x, ya, '#f59e0b', 0.62 + (i%3)*0.02, 0.19, 3.3);
+          }
+        }
+      }
+    }
+  }
+
+  out += pulses;
+
+  // Draw hidden nodes
+  const drawNodes = (layers, side) => {
+    for (let l = 0; l < layers.length; l++) {
+      const L = layers[l];
+      let dly = 0.16 + l * 0.16;
+      if ((side === 'vis' && animMode === 'a2v') || (side === 'aud' && animMode === 'v2a')) {
+        dly = 0.72 + (layers.length - 1 - l) * 0.15;
+      }
+      for (let i = 0; i < L.n; i++) {
+        const cy = getY(i, L.n);
+        out += `<g class="${playAnim ? 'node-flash' : ''}" style="${playAnim ? `animation-delay:${dly.toFixed(2)}s` : ''}">`;
+        out += `<circle cx="${L.x}" cy="${cy}" r="7.5" fill="#fff" stroke="${L.col}" stroke-width="2.4"/>`;
+        out += `<circle cx="${L.x}" cy="${cy}" r="3.0" fill="${L.col}" opacity="0.88"/>`;
+        out += `</g>`;
+      }
+    }
+  };
+  drawNodes(visLayers, 'vis');
+  drawNodes(audLayers, 'aud');
+
+  // Draw ALL 32 Association Cortex Neurons with their REAL continuous firing rate nd.z!
+  for (let k = 0; k < poolState.length; k++) {
+    const nd = poolState[k];
+    const p = poolPos(k);
+    const z = nd.z || 0;
+    const isFiring = (z > 0.12);
+    const isAwake = (nd.age > 0.05);
+    if (z > 0.55) {
+      out += `<circle cx="${p.x}" cy="${p.y}" r="7" fill="none" stroke="#f59e0b" stroke-width="1.8" class="pulse-ring" style="animation-delay:0.55s"/>`;
+    }
+    const fill = isFiring
+      ? `rgba(245, 158, 11, ${(0.25 + 0.75 * z).toFixed(2)})`
+      : (isAwake ? '#fef3c7' : '#f1f5f9');
+    const stroke = isFiring ? '#b45309' : (isAwake ? '#f59e0b' : '#cbd5e1');
+    const r = isFiring ? (5.2 + 3.6 * z) : (isAwake ? 5.2 : 4.4);
+    out += `<circle cx="${p.x}" cy="${p.y}" r="${r.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="${isFiring ? 2.0 : 1.3}"/>`;
+  }
+
+  svg.innerHTML = out;
+}
+
+function renderConcepts(st) {
+  poolState = st.pool || poolState;
+  curEngrams = st.engrams || [];
+  document.getElementById('learnedGrid').innerHTML = curEngrams.map(c => `
+    <div class="concept-card">
+      <div class="concept-imgs">
+        <img src="${c.img}" title="記憶した絵"/>
+        <img src="${c.spec}" title="記憶した声"/>
+      </div>
+      <div style="font-size:11.5px;font-weight:900;color:#b45309">★ ${c.name}</div>
+      <div style="font-size:9.5px;color:#64748b;font-weight:800">自発発火 ${c.active_n}個</div>
+      <button class="btn-play" onclick="playWav('${c.wav}')">🔊 再生</button>
+    </div>
+  `).join('');
+  drawMultimodalBrain();
+}
+
+async function experiencePair() {
+  if (!teachAudioPayload) {
+    showToast('先に🎤マイクで声を録音してください！');
+    return;
+  }
+  const imgUrl = document.getElementById('teachPad').toDataURL('image/png');
+  const body = Object.assign({img_data_url: imgUrl}, teachAudioPayload);
+  const st = await api('/api/experience_pair', body);
+  lastVisImg = st.last_img;
+  lastAudSpec = st.last_spec;
+  animMode = 'teach';
+  animSeq++;
+  renderConcepts(st);
+  clearCanvas('teachPad');
+  showToast(`🧠 連合野の ${st.active_n} 個のニューロンが自発的に発火し「${st.engram_name}」を学習！`);
+}
+
+function renderRecall(r) {
+  if (r.empty) {
+    showToast('まず左で「絵＋声」を1つ以上見聞きさせてください！');
+    return;
+  }
+  if (r.pool) poolState = r.pool;
+  animMode = r.direction;
+  animSeq++;
+  if (r.direction === 'a2v') {
+    lastAudSpec = r.input_spec;
+    lastVisImg = r.recalled_img;
+    document.getElementById('recallDir').innerHTML = `👂 声 → 連合野(${r.active_n}個発火) → <span style="color:#d97706">★ ${r.pred_name}</span>`;
+    document.getElementById('recallImg').src = r.recalled_img;
+    document.getElementById('recallImg').style.visibility = 'visible';
+    document.getElementById('recallTitle').textContent = `★ ${r.pred_name}`;
+    document.getElementById('recallTitle').style.color = '#b45309';
+  } else {
+    lastVisImg = r.input_img;
+    lastAudSpec = r.recalled_spec;
+    document.getElementById('recallDir').innerHTML = `👁️ 絵 → 連合野(${r.active_n}個発火) → <span style="color:#0284c7">🔊 ★ ${r.pred_name}</span>`;
+    document.getElementById('recallImg').src = r.recalled_spec;
+    document.getElementById('recallImg').style.visibility = 'visible';
+    document.getElementById('recallTitle').textContent = `🔊 ${r.pred_name}`;
+    document.getElementById('recallTitle').style.color = '#0284c7';
+    playWav(r.recalled_wav);
+  }
+  lastRecalledWav = r.recalled_wav;
+  document.getElementById('replayBtn').style.display = 'inline-block';
+
+  document.getElementById('recallBars').innerHTML = r.rows.map(row => {
+    const isTop = (row.id === r.pred_id);
+    const col = isTop ? '#f59e0b' : '#cbd5e1';
+    return `<div class="bar-row">
+      <span style="text-align:right;font-weight:${isTop?900:700};color:${isTop?'#0f172a':'#64748b'}">${row.name}</span>
+      <div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, row.score)}%;background:${col}"></div></div>
+      <span style="text-align:right;font-family:monospace;font-weight:${isTop?900:600}">${row.score.toFixed(0)}%</span>
+    </div>`;
+  }).join('');
+  drawMultimodalBrain();
+}
+
+async function testFromMic() {
+  const b64 = await recordMicPcm16('testMicBtn', 1300);
+  if (!b64) return;
+  renderRecall(await api('/api/recall_audio', {pcm16_b64: b64}));
+}
+async function testFromDemo(k) {
+  renderRecall(await api('/api/recall_audio', {demo_kind: k}));
+}
+async function testFromDrawing() {
+  const imgUrl = document.getElementById('testPad').toDataURL('image/png');
+  renderRecall(await api('/api/recall_vision', {img_data_url: imgUrl}));
+}
+async function resetAll() {
+  animMode = 'idle'; animSeq = 0;
+  lastVisImg = ""; lastAudSpec = ""; lastRecalledWav = "";
+  document.getElementById('recallImg').style.visibility = 'hidden';
+  document.getElementById('recallTitle').textContent = 'リセットしました';
+  document.getElementById('recallBars').innerHTML = '';
+  document.getElementById('replayBtn').style.display = 'none';
+  renderConcepts(await api('/api/reset', {}));
+}
+
+setupPad('teachPad');
+setupPad('testPad');
+(async () => { renderConcepts(await api('/api/state', {})); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script src="../shared/weights.js"></script>
+<script src="../shared/vision_audio.js"></script>
+<script src="../shared/fetch_shim.js"></script>
+<script src="./symbols_engine.js"></script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>描いて覚える脳AI デモ</title>
+<style>
+  :root {
+    --bg1: #f8fafc; --bg2: #eef2ff; --card: #ffffff; --border: #e2e8f0;
+    --ink: #0f172a; --muted: #64748b;
+    --rose: #f43f5e; --blue: #3b82f6; --mint: #10b981; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 55%, #fdf2f8 100%);
+    color: var(--ink); min-height: 100vh; padding: 14px 20px 24px;
+  }
+  .wrap { max-width: 1220px; margin: 0 auto; }
+
+  /* DUAL DYNAMIC NETWORK GRAPHS (SIDE-BY-SIDE!) */
+  .dual-net {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;
+  }
+  @media (max-width: 960px) { .dual-net { grid-template-columns: 1fr; } }
+  .net-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 12px 14px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
+    border-top: 4px solid var(--rose);
+  }
+  .net-card.cnn { border-top-color: var(--blue); }
+  .net-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px; padding: 0 2px;
+  }
+  .net-hdr span { font-size: 13.5px; font-weight: 900; color: var(--ink); }
+  svg.net-svg {
+    width: 100%; height: 215px; display: block;
+    background: linear-gradient(180deg, #fafbff 0%, #f1f5f9 100%);
+    border-radius: 14px;
+  }
+  @keyframes popIn {
+    0% { transform: scale(0.2); opacity: 0; }
+    70% { transform: scale(1.22); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  @keyframes pulseRing {
+    0% { r: 8; opacity: 0.9; }
+    100% { r: 20; opacity: 0; }
+  }
+  @keyframes nodeFlash {
+    0% { transform: scale(1); filter: brightness(1); }
+    40% { transform: scale(1.42); filter: brightness(1.35); }
+    100% { transform: scale(1); filter: brightness(1); }
+  }
+  .node-pop { transform-box: fill-box; transform-origin: center; animation: popIn .45s cubic-bezier(.22,1.2,.36,1); }
+  .pulse-ring { animation: pulseRing 1.1s ease-out infinite; }
+  .node-flash { transform-box: fill-box; transform-origin: center; animation: nodeFlash .34s ease-out both; }
+
+  /* 2-COLUMN CLEAN WORKSPACE */
+  .main-grid { display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 14px; }
+  @media (max-width: 900px) { .main-grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 16px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
+  }
+  .panel-title {
+    font-size: 15px; font-weight: 900; color: var(--ink); margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .panel-title-left { display: flex; align-items: center; gap: 8px; }
+  .dot-num {
+    width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 900;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  .pad-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+  .pad-frame {
+    background: #0f172a; padding: 6px; border-radius: 16px;
+    box-shadow: 0 8px 20px rgba(15,23,42,0.14); flex-shrink: 0;
+  }
+  canvas.pad {
+    width: 176px; height: 176px; background: #090d16; border-radius: 11px;
+    cursor: crosshair; touch-action: none; display: block;
+  }
+  .pad-ctrl { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 8px; }
+
+  .slot-row { display: flex; gap: 6px; }
+  .slot-btn {
+    flex: 1; background: #e2e8f0; border: 1.5px solid #cbd5e1; color: #1e293b;
+    padding: 7px 6px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .slot-btn.active {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); border-color: #fbbf24; color: #fff;
+  }
+  input.name-inp {
+    background: #f8fafc; border: 1.5px solid #cbd5e1; color: var(--ink);
+    padding: 8px 11px; border-radius: 10px; font-size: 13px; font-weight: 800; width: 100%;
+  }
+  button.btn {
+    border: none; border-radius: 11px; padding: 10px 14px; font-size: 13px;
+    font-weight: 800; cursor: pointer; color: #fff; transition: transform .08s, filter .15s;
+  }
+  button.btn:hover { filter: brightness(1.06); }
+  button.btn:active { transform: scale(0.97); }
+  .btn-teach { background: linear-gradient(135deg, #f43f5e, #e11d48); box-shadow: 0 6px 16px rgba(244,63,94,0.28); }
+  .btn-test  { background: linear-gradient(135deg, #3b82f6, #6366f1); box-shadow: 0 6px 16px rgba(59,130,246,0.25); }
+  .btn-dark  { background: #334155; color: #ffffff; box-shadow: 0 4px 12px rgba(15,23,42,0.16); }
+  .btn-reset { background: #1e293b; color: #ffffff; padding: 6px 12px; font-size: 12px; border-radius: 9px; box-shadow: 0 4px 10px rgba(15,23,42,0.16); }
+
+  .learned-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+  .learned-card {
+    background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 13px;
+    padding: 7px; text-align: center;
+  }
+  .learned-card img { width: 48px; height: 48px; border-radius: 8px; background: #0f172a; display: block; margin: 0 auto 3px; }
+
+  .c10-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 10px; }
+  .btn-c10 {
+    background: #f8fafc; border: 1.5px solid #cbd5e1; color: #0f172a;
+    padding: 6px 4px; border-radius: 10px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+  }
+  .btn-c10:hover { background: #eff6ff; border-color: #3b82f6; color: #1d4ed8; }
+
+  .cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .cmp-box {
+    background: #fafbff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 10px 12px;
+    border-top: 4px solid var(--rose);
+  }
+  .cmp-box.cnn { border-top-color: var(--blue); }
+  .cmp-hdr { font-size: 11.5px; font-weight: 800; color: var(--muted); }
+  .cmp-pred { font-size: 19px; font-weight: 900; margin: 3px 0 8px; }
+  .bar-row { display: grid; grid-template-columns: 60px 1fr 38px; align-items: center; gap: 6px; margin-bottom: 3.5px; font-size: 11px; }
+  .bar-bg { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .bar-fg { height: 100%; border-radius: 999px; transition: width .2s ease; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #0f172a; color: #fff; padding: 10px 20px; border-radius: 999px;
+    font-size: 13px; font-weight: 800; box-shadow: 0 10px 26px rgba(15,23,42,0.25);
+    transition: transform .28s cubic-bezier(.22,1.2,.36,1); z-index: 99;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- SIDE-BY-SIDE DUAL DYNAMIC NEURAL NETWORK GRAPHS -->
+  <div class="dual-net">
+    <div class="net-card">
+      <div class="net-hdr">
+        <span style="color:#e11d48">局所脳</span>
+      </div>
+      <svg id="netSvgLb" class="net-svg" viewBox="0 0 580 215"></svg>
+    </div>
+    <div class="net-card cnn">
+      <div class="net-hdr">
+        <span style="color:#2563eb">従来AI (CNN)</span>
+      </div>
+      <svg id="netSvgCnn" class="net-svg" viewBox="0 0 580 215"></svg>
+    </div>
+  </div>
+
+  <!-- MAIN 2-COLUMN WORKSPACE -->
+  <div class="main-grid">
+    <!-- LEFT: TEACH -->
+    <div class="panel">
+      <div class="panel-title">
+        <div class="panel-title-left">
+          <span class="dot-num" style="background:linear-gradient(135deg,#f59e0b,#ea580c)">1</span>
+          <span>好きな記号を描いて教える</span>
+        </div>
+        <button class="btn btn-reset" onclick="resetNew()">🔄 最初からやり直す</button>
+      </div>
+      <div class="pad-row">
+        <div class="pad-frame">
+          <canvas id="teachPad" class="pad" width="176" height="176"></canvas>
+        </div>
+        <div class="pad-ctrl">
+          <div class="slot-row" id="slotRow"></div>
+          <input id="symName" class="name-inp" value="記号A" placeholder="名前">
+          <button class="btn btn-teach" onclick="teachCurrent()">✨ 教える</button>
+          <button class="btn btn-dark" onclick="clearCanvas('teachPad')">描き直す</button>
+        </div>
+      </div>
+      <div class="learned-grid" id="learnedGrid"></div>
+    </div>
+
+    <!-- RIGHT: TEST -->
+    <div class="panel">
+      <div class="panel-title">
+        <div class="panel-title-left">
+          <span class="dot-num" style="background:linear-gradient(135deg,#3b82f6,#6366f1)">2</span>
+          <span>写真や記号をテストする</span>
+        </div>
+      </div>
+      <div class="c10-btns" id="c10Btns"></div>
+      <div class="pad-row">
+        <div class="pad-frame">
+          <canvas id="testPad" class="pad" width="176" height="176"></canvas>
+        </div>
+        <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px;justify-content:center">
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-test" style="flex:1" onclick="testDraw()">⚡ 手描きを判定</button>
+            <button class="btn btn-dark" onclick="clearCanvas('testPad')">消去</button>
+          </div>
+          <div style="font-size:12px;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:7px 10px;font-weight:800;line-height:1.45">
+            ✏️ 絵をかいてみてもOK！（飛行機・自動車・鳥・猫など）
+          </div>
+          <div style="font-size:11.5px;color:#475569;font-weight:700" id="resSrc">上の写真ボタンを押すか、左枠に描いてください</div>
+        </div>
+      </div>
+
+      <div class="cmp-grid">
+        <div class="cmp-box">
+          <div class="cmp-hdr">局所脳</div>
+          <div class="cmp-pred" id="lbPred" style="color:#059669">--</div>
+          <div id="lbBars"></div>
+        </div>
+        <div class="cmp-box cnn">
+          <div class="cmp-hdr">従来AI (CNN)</div>
+          <div class="cmp-pred" id="cnnPred" style="color:#2563eb">--</div>
+          <div id="cnnBars"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const C10 = ["飛行機","自動車","鳥","猫","鹿","犬","カエル","馬","船","トラック"];
+const C10_ICO = ["✈️","🚗","🐦","🐱","🦌","🐶","🐸","🐴","🚢","🚚"];
+const SLOT_NAMES = ["記号A", "記号B", "記号C"];
+const SID = (crypto.randomUUID ? crypto.randomUUID() : ('s-' + Math.random().toString(36).slice(2) + Date.now()));
+let curSlot = 0;
+let curNewClasses = [];
+let lastActiveLbId = -1;
+let lastActiveCnnId = -1;
+let lastPreviewImg = "";
+let newlyBornId = -1;
+let animSeq = 0;
+let lastEventMode = 'idle'; // 'test' | 'teach' | 'idle'
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function initUI() {
+  document.getElementById('slotRow').innerHTML = SLOT_NAMES.map((nm, i) =>
+    `<button class="slot-btn ${i===curSlot?'active':''}" onclick="selectSlot(${i})">${nm}</button>`
+  ).join('');
+  document.getElementById('c10Btns').innerHTML = C10.map((nm, i) =>
+    `<button class="btn-c10" onclick="testCifar(${i})">${C10_ICO[i]} ${nm}</button>`
+  ).join('');
+}
+function selectSlot(i) { curSlot = i; document.getElementById('symName').value = SLOT_NAMES[i]; initUI(); }
+
+function setupPad(cvId, onEnd=null) {
+  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
+  let down = false;
+  ctx.fillStyle = '#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
+  const xy = e => { const r = cv.getBoundingClientRect(); return [(e.clientX-r.left)*(cv.width/r.width), (e.clientY-r.top)*(cv.height/r.height)]; };
+  cv.addEventListener('pointerdown', e => { down = true; const [x,y]=xy(e); ctx.beginPath(); ctx.moveTo(x,y); });
+  cv.addEventListener('pointermove', e => {
+    if (!down) return; const [x,y]=xy(e);
+    ctx.strokeStyle='#ffffff'; ctx.lineWidth=11; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.lineTo(x,y); ctx.stroke();
+  });
+  window.addEventListener('pointerup', () => { if (down) { down = false; if (onEnd) onEnd(); } });
+}
+function clearCanvas(cvId) {
+  const cv = document.getElementById(cvId), ctx = cv.getContext('2d');
+  ctx.fillStyle='#090d16'; ctx.fillRect(0, 0, cv.width, cv.height);
+}
+
+async function api(url, body=null) {
+  const payload = Object.assign({sid: SID}, body || {});
+  const opt = {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)};
+  return await (await fetch(url, opt)).json();
+}
+
+// CLEAN MINIMALIST DYNAMIC NETWORK DIAGRAM WITH SYNAPTIC SIGNAL ANIMATION
+function drawOneNetwork(svgId, activeId, palette, accentCol, isCnn=false) {
+  const svg = document.getElementById(svgId);
+  const t0 = (typeof svg.getCurrentTime === 'function') ? svg.getCurrentTime() : 0;
+  const playAnim = (animSeq > 0 && !!lastPreviewImg);
+  const layers = [
+    {x: 132, n: 5, col: palette[0]},
+    {x: 208, n: 6, col: palette[1]},
+    {x: 284, n: 6, col: palette[2]},
+    {x: 360, n: 6, col: palette[3]},
+    {x: 436, n: 6, col: palette[4]},
+  ];
+
+  const outNodes = [];
+  for (let i = 0; i < 10; i++) outNodes.push({id: i, name: C10[i], ico: C10_ICO[i], isNew: false});
+  for (const nc of curNewClasses) outNodes.push({id: nc.id, name: nc.name, ico: '★', isNew: true});
+
+  const getY = (i, n, y0=16, y1=198) => n === 1 ? (y0+y1)/2 : y0 + (i / (n - 1)) * (y1 - y0);
+  const gid = `glow_${svgId}`;
+  let out = `<defs>
+    <filter id="${gid}" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="2.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>`;
+  let pulses = '';
+
+  const addOrb = (x1, y1, x2, y2, col, delay, dur, r=3.3) => {
+    const b = (t0 + delay).toFixed(3);
+    const d = dur.toFixed(3);
+    pulses += `<circle r="${r}" fill="${col}" opacity="0" filter="url(#${gid})">
+      <animateMotion path="M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}" dur="${d}s" begin="${b}s" fill="freeze"/>
+      <animate attributeName="opacity" values="0;0.98;0.98;0" keyTimes="0;0.14;0.84;1" dur="${d}s" begin="${b}s" fill="freeze"/>
+    </circle>`;
+  };
+
+  // Input image thumbnail on left
+  if (lastPreviewImg) {
+    out += `<image href="${lastPreviewImg}" x="14" y="68" width="76" height="76" preserveAspectRatio="xMidYMid slice" clip-path="inset(0 round 12px)"/>`;
+    out += `<rect x="14" y="68" width="76" height="76" rx="12" fill="none" stroke="${playAnim ? accentCol : '#cbd5e1'}" stroke-width="${playAnim ? 2.4 : 1.8}"/>`;
+  } else {
+    out += `<rect x="14" y="68" width="76" height="76" rx="12" fill="#0f172a"/>`;
+  }
+
+  // Input -> Layer 0
+  for (let j = 0; j < layers[0].n; j++) {
+    const ty = getY(j, layers[0].n, 32, 182);
+    out += `<line x1="90" y1="106" x2="${layers[0].x}" y2="${ty}" stroke="#cbd5e1" stroke-width="1.2" opacity="0.65"/>`;
+    if (playAnim) {
+      addOrb(90, 106, layers[0].x, ty, layers[0].col, 0.02 + (j % 3) * 0.025, 0.17, 3.2);
+    }
+  }
+
+  // Hidden layer connections
+  const seed = Math.abs((animSeq * 7 + (activeId >= 0 ? activeId * 3 : 1)) | 0);
+  for (let l = 0; l < layers.length - 1; l++) {
+    const a = layers[l], b = layers[l+1];
+    for (let i = 0; i < a.n; i++) {
+      const y1 = getY(i, a.n, 32, 182);
+      for (let j = 0; j < b.n; j++) {
+        if (Math.abs(i - j) <= 2) {
+          const y2 = getY(j, b.n, 32, 182);
+          out += `<line x1="${a.x}" y1="${y1}" x2="${b.x}" y2="${y2}" stroke="#cbd5e1" stroke-width="1.05" opacity="0.48"/>`;
+          if (playAnim) {
+            const tFwd = 0.14 + l * 0.14 + ((i + j) % 2) * 0.02;
+            if ((i + j + l + seed) % 3 === 0) {
+              addOrb(a.x, y1, b.x, y2, b.col, tFwd, 0.18, 3.0);
+            }
+            // Local Brain: immediate local bidirectional exchange between adjacent layers (NOT global end-to-end BP!)
+            if (!isCnn && ((i + j + l + seed + 1) % 3 === 0)) {
+              addOrb(b.x, y2, a.x, y1, a.col, tFwd + 0.10, 0.18, 2.7);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Output connections
+  const outX = 502;
+  const nOut = outNodes.length;
+  const lastL = layers[layers.length - 1];
+  for (let k = 0; k < nOut; k++) {
+    const nd = outNodes[k];
+    const oy = getY(k, nOut, 15, 200);
+    const isAct = (nd.id === activeId);
+    const isBorn = (nd.id === newlyBornId);
+    for (let i = 0; i < lastL.n; i++) {
+      const y1 = getY(i, lastL.n, 32, 182);
+      if (isAct || isBorn || i % 2 === 0) {
+        const col = isAct ? (nd.isNew ? '#f59e0b' : accentCol) : (nd.isNew ? '#fbbf24' : '#cbd5e1');
+        out += `<line x1="${lastL.x}" y1="${y1}" x2="${outX}" y2="${oy}" stroke="${col}" stroke-width="${(isAct||isBorn)?2.0:0.9}" opacity="${(isAct||isBorn)?0.9:0.32}"/>`;
+        if (playAnim && (isAct || isBorn)) {
+          const outCol = nd.isNew ? '#f59e0b' : accentCol;
+          addOrb(lastL.x, y1, outX, oy, outCol, 0.70 + (i % 3) * 0.025, 0.20, 3.6);
+          if (!isCnn && i % 2 === 1) {
+            // Local Brain: local reciprocal handshake between top layer and active output neuron
+            addOrb(outX, oy, lastL.x, y1, outCol, 0.81 + (i % 3) * 0.02, 0.18, 2.9);
+          }
+          if (isCnn && lastEventMode === 'teach' && i % 2 === 0) {
+            // CNN: starts global red BP from output neuron
+            addOrb(outX, oy, lastL.x, y1, '#ef4444', 0.86, 0.16, 3.2);
+          }
+        }
+      }
+    }
+  }
+
+  // Render traveling signal orbs above synapses and below/across nodes
+  out += pulses;
+
+  // Hidden nodes (flash sequentially as the signal wave passes!)
+  for (let l = 0; l < layers.length; l++) {
+    const L = layers[l];
+    const flashDelay = (0.14 + l * 0.13).toFixed(2);
+    for (let i = 0; i < L.n; i++) {
+      const cy = getY(i, L.n, 32, 182);
+      out += `<g class="${playAnim ? 'node-flash' : ''}" style="${playAnim ? `animation-delay:${flashDelay}s` : ''}">`;
+      out += `<circle cx="${L.x}" cy="${cy}" r="7.2" fill="#ffffff" stroke="${L.col}" stroke-width="2.3"/>`;
+      out += `<circle cx="${L.x}" cy="${cy}" r="2.8" fill="${L.col}" opacity="0.85"/>`;
+      out += `</g>`;
+    }
+  }
+
+  // Output nodes (10 CIFAR + Dynamic New Neurons!)
+  for (let k = 0; k < nOut; k++) {
+    const nd = outNodes[k];
+    const oy = getY(k, nOut, 15, 200);
+    const isAct = (nd.id === activeId);
+    const isBorn = (nd.id === newlyBornId);
+    const fill = nd.isNew ? (isAct ? '#f59e0b' : '#fef3c7') : (isAct ? accentCol : '#ffffff');
+    const stroke = nd.isNew ? '#d97706' : (isAct ? accentCol : '#94a3b8');
+    const r = nd.isNew ? 6.8 : (isAct ? 6.6 : 5.0);
+
+    if (isAct || isBorn) {
+      out += `<circle cx="${outX}" cy="${oy}" r="8" fill="none" stroke="${nd.isNew ? '#f59e0b' : accentCol}" stroke-width="2" class="pulse-ring" style="${playAnim ? 'animation-delay:0.78s' : ''}"/>`;
+    }
+    out += `<g class="${isBorn ? 'node-pop' : ''}">`;
+    out += `<circle cx="${outX}" cy="${oy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="2"/>`;
+    out += `<text x="${outX + 10}" y="${oy + 3.5}" font-size="${nd.isNew || isAct ? 10.5 : 9.5}" font-weight="${nd.isNew || isAct ? 900 : 700}" fill="${nd.isNew ? '#b45309' : (isAct ? accentCol : '#475569')}">${nd.ico}${nd.name}</text>`;
+    out += `</g>`;
+  }
+
+  svg.innerHTML = out;
+}
+
+function drawBothNetworks() {
+  drawOneNetwork('netSvgLb',  lastActiveLbId,  ['#f43f5e','#ec4899','#d946ef','#8b5cf6','#10b981'], '#059669', false);
+  drawOneNetwork('netSvgCnn', lastActiveCnnId, ['#6366f1','#3b82f6','#0ea5e9','#06b6d4','#2563eb'], '#2563eb', true);
+}
+
+function renderState(st) {
+  curNewClasses = st.new_classes;
+  drawBothNetworks();
+  document.getElementById('learnedGrid').innerHTML = st.new_classes.map(c => `
+    <div class="learned-card">
+      <img src="${c.thumb}"/>
+      <div style="font-size:11.5px;font-weight:900;color:#b45309">★ ${c.name}</div>
+      <div style="font-size:10px;color:#059669;font-weight:800">${c.count}回</div>
+    </div>
+  `).join('');
+}
+
+function renderBars(elId, rows, bestId, hiCol) {
+  document.getElementById(elId).innerHTML = rows.map(row => {
+    const isTop = (row.id === bestId);
+    const col = isTop ? (row.is_new ? '#f59e0b' : hiCol) : (row.is_new ? '#fcd34d' : '#cbd5e1');
+    return `
+      <div class="bar-row">
+        <span style="text-align:right;font-weight:${isTop?900:700};color:${isTop?'#0f172a':(row.is_new?'#b45309':'#64748b')}">${row.name}</span>
+        <div class="bar-bg"><div class="bar-fg" style="width:${Math.min(100, row.score)}%;background:${col}"></div></div>
+        <span style="text-align:right;font-family:monospace;font-weight:${isTop?900:600};color:${isTop?'#0f172a':'#64748b'}">${row.score.toFixed(0)}%</span>
+      </div>`;
+  }).join('');
+}
+
+function renderResult(r) {
+  lastActiveLbId = r.lb_pred_id;
+  lastActiveCnnId = r.cnn_pred_id;
+  lastPreviewImg = r.img;
+  newlyBornId = -1;
+  lastEventMode = 'test';
+  animSeq++;
+  drawBothNetworks();
+
+  document.getElementById('resSrc').textContent = r.source;
+  document.getElementById('lbPred').textContent = r.lb_pred_name;
+  document.getElementById('lbPred').style.color = r.lb_is_new ? '#d97706' : '#059669';
+  document.getElementById('cnnPred').textContent = r.cnn_pred_name;
+  document.getElementById('cnnPred').style.color = r.cnn_is_new ? '#d97706' : '#2563eb';
+  renderBars('lbBars',  r.lb_rows,  r.lb_pred_id,  '#10b981');
+  renderBars('cnnBars', r.cnn_rows, r.cnn_pred_id, '#3b82f6');
+}
+
+async function teachCurrent() {
+  const cv = document.getElementById('teachPad');
+  const dataUrl = cv.toDataURL('image/png');
+  const nm = document.getElementById('symName').value.trim() || SLOT_NAMES[curSlot];
+  SLOT_NAMES[curSlot] = nm;
+  const targetId = 10 + curSlot;
+  const existed = curNewClasses.some(c => c.id === targetId);
+  lastPreviewImg = dataUrl;
+  const st = await api('/api/teach', {slot: curSlot, name: nm, data_url: dataUrl});
+  newlyBornId = targetId;
+  lastActiveLbId = targetId;
+  lastActiveCnnId = targetId;
+  lastEventMode = 'teach';
+  animSeq++;
+  renderState(st);
+  clearCanvas('teachPad');
+  initUI();
+  showToast(existed ? `✨「${nm}」を強化しました` : `🎉 新ニューロン「★${nm}」が誕生！`);
+}
+
+async function resetNew() {
+  newlyBornId = -1; lastActiveLbId = -1; lastActiveCnnId = -1;
+  lastEventMode = 'idle'; animSeq = 0;
+  renderState(await api('/api/reset', {}));
+}
+async function testDraw() { renderResult(await api('/api/test_draw', {data_url: document.getElementById('testPad').toDataURL('image/png')})); }
+async function testCifar(c) { renderResult(await api('/api/test_cifar', {cls: c})); }
+
+initUI();
+setupPad('teachPad');
+setupPad('testPad', testDraw);
+(async () => {
+  renderState(await api('/api/state'));
+  await testCifar(3);
+})();
+</script>
+</body>
+</html>

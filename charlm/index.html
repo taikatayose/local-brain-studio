@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<script src="../shared/weights.js"></script>
+<script src="../shared/fetch_shim.js"></script>
+<script src="./charlm_engine.js"></script>
+
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pure Local Brain Neocortex — 1文字ずつ考える脳デモ（最新マルチコラム版）</title>
+<style>
+  :root {
+    --bg: #070b14;
+    --panel: rgba(15, 23, 42, 0.84);
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #34d399;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', sans-serif;
+    background: radial-gradient(circle at 15% 10%, #101b36 0%, var(--bg) 52%, #050811 100%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 16px 18px 24px;
+  }
+  .wrap { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 13px; }
+  .header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 12px 16px; backdrop-filter: blur(12px);
+  }
+  .title-box h1 {
+    font-size: 1.15rem; font-weight: 800;
+    background: linear-gradient(90deg, #38bdf8, #a78bfa, #f472b6);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .title-box p { font-size: 0.79rem; color: var(--muted); margin-top: 2px; }
+  .lang-switch {
+    display: inline-flex; flex-wrap: wrap; background: rgba(2, 6, 23, 0.72); border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px; gap: 4px;
+  }
+  .lang-btn {
+    border: none; background: transparent; color: var(--muted); font-size: 0.76rem; font-weight: 700;
+    padding: 6px 10px; border-radius: 7px; cursor: pointer; transition: all 0.15s;
+  }
+  .lang-btn.active {
+    background: linear-gradient(135deg, #0284c7, #6366f1); color: #fff;
+    box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+  }
+
+  .grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 13px; }
+  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 14px 16px; backdrop-filter: blur(12px); display: flex; flex-direction: column; gap: 11px;
+  }
+  .card-title {
+    font-size: 0.86rem; font-weight: 700; color: #f1f5f9;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .sub { font-size: 0.73rem; color: var(--muted); font-weight: 500; }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .preset-btn {
+    background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); color: #cbd5e1;
+    font-size: 0.75rem; font-weight: 600; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .preset-btn:hover { border-color: var(--accent); color: #fff; background: rgba(56, 189, 248, 0.16); }
+
+  textarea {
+    width: 100%; min-height: 54px; resize: vertical;
+    background: rgba(2, 6, 23, 0.72); border: 1px solid var(--border); border-radius: 10px;
+    color: #f8fafc; font-family: 'Yu Gothic UI', 'Meiryo', 'Consolas', sans-serif; font-size: 0.93rem;
+    padding: 9px 12px; line-height: 1.5; outline: none;
+  }
+  textarea:focus { border-color: var(--accent); }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn {
+    border: none; border-radius: 10px; padding: 8px 13px; font-size: 0.8rem; font-weight: 700;
+    cursor: pointer; transition: transform 0.08s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: linear-gradient(135deg, #0284c7, #6366f1); color: #fff; }
+  .btn-step    { background: rgba(52, 211, 153, 0.18); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+  .btn-stop    { background: rgba(244, 63, 94, 0.2); border: 1px solid rgba(244, 63, 94, 0.45); color: #fda4af; }
+  .btn-ghost   { background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border); color: #cbd5e1; }
+
+  .sliders {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    background: rgba(2, 6, 23, 0.45); border: 1px solid var(--border); border-radius: 10px; padding: 7px 11px;
+  }
+  .sl-item label { display: flex; justify-content: space-between; font-size: 0.71rem; color: var(--muted); margin-bottom: 3px; }
+  .sl-item input { width: 100%; accent-color: var(--accent); }
+
+  .story-box {
+    min-height: 205px; max-height: 300px; overflow-y: auto;
+    background: rgba(2, 6, 23, 0.82); border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 12px;
+    padding: 13px 15px; font-size: 1.04rem; line-height: 1.8; white-space: pre-wrap; word-break: break-word;
+  }
+  .prompt-span { color: #94a3b8; }
+  .gen-span { color: #f8fafc; }
+  .last-char {
+    background: rgba(56, 189, 248, 0.34); color: #fff; border-radius: 4px;
+    padding: 0 2px; box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+  }
+  .cursor {
+    display: inline-block; width: 2px; height: 1.05em; background: var(--accent);
+    vertical-align: text-bottom; margin-left: 1px; animation: blink 0.9s infinite;
+  }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+  .cand-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cand-pill {
+    background: rgba(15, 23, 42, 0.95); border: 1px solid var(--border); border-radius: 9px;
+    padding: 5px 9px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.14s;
+  }
+  .cand-pill:hover { border-color: var(--green); background: rgba(52, 211, 153, 0.14); transform: translateY(-1px); }
+  .cand-ch { font-size: 0.94rem; font-weight: 800; color: #fff; min-width: 16px; text-align: center; }
+  .cand-p { font-size: 0.72rem; color: #7dd3fc; font-weight: 700; }
+
+  .kpi-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .kpi { background: rgba(2, 6, 23, 0.55); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px; }
+  .kpi .k-lbl { font-size: 0.67rem; color: var(--muted); }
+  .kpi .k-val { font-size: 0.9rem; font-weight: 800; color: #f8fafc; margin-top: 2px; }
+  .kpi .k-val.green { color: var(--green); }
+
+  .layer-card {
+    background: rgba(2, 6, 23, 0.62); border: 1px solid var(--border); border-radius: 11px; padding: 8px 10px;
+  }
+  .layer-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+  .layer-name { font-size: 0.75rem; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .layer-tau { font-size: 0.68rem; color: var(--muted); }
+  .layer-preds { display: flex; gap: 4px; flex-wrap: wrap; }
+  .mini-pred {
+    font-size: 0.72rem; padding: 2px 6px; border-radius: 6px;
+    background: rgba(30, 41, 59, 0.9); border: 1px solid var(--border); color: #e2e8f0;
+  }
+  .mini-pred b { color: #fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title-box">
+      <h1>Pure Local Brain Neocortex — 最新マルチコラム＋ヘブ連想 言語モデルデモ</h1>
+      <p>100% アドホックなし・完全局所学習のみ（ZERO Tokenizer / ZERO BP / ZERO BPTT / ZERO Attention / ZERO KV-Cache）</p>
+    </div>
+    <div class="lang-switch">
+      <button class="lang-btn active" id="btn-en2" onclick="switchLang('en2')">🇺🇸 English 2Col Neocortex (v2×v3)</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="card-title">
+        <span>プロンプト入力 &amp; 1文字ずつリアルタイム生成</span>
+        <span class="sub" id="statusTxt">準備完了</span>
+      </div>
+
+      <div class="presets" id="presetsBox"></div>
+      <textarea id="promptInput"></textarea>
+
+      <div class="controls">
+        <button class="btn btn-primary" id="btnStream" onclick="toggleStream()">▶ 1文字ずつ連続生成</button>
+        <button class="btn btn-step" onclick="stepOnce()">＋1文字だけ進める</button>
+        <button class="btn btn-ghost" onclick="resetWithPrompt()">↺ 記憶リセット＆読込</button>
+      </div>
+
+      <div class="sliders">
+        <div class="sl-item">
+          <label><span>Temperature</span><b id="valTemp">0.58</b></label>
+          <input type="range" id="slTemp" min="0.15" max="1.20" step="0.05" value="0.58" oninput="valTemp.textContent=Number(this.value).toFixed(2)" />
+        </div>
+        <div class="sl-item">
+          <label><span>Top-K</span><b id="valTopK">12</b></label>
+          <input type="range" id="slTopK" min="1" max="30" step="1" value="12" oninput="valTopK.textContent=this.value" />
+        </div>
+        <div class="sl-item">
+          <label><span>生成速度 (ms/字)</span><b id="valSpeed">75</b></label>
+          <input type="range" id="slSpeed" min="15" max="350" step="10" value="75" oninput="valSpeed.textContent=this.value" />
+        </div>
+      </div>
+
+      <div class="story-box" id="storyBox">
+        <span class="prompt-span" id="promptSpan"></span><span class="gen-span" id="genSpan"></span><span class="cursor"></span>
+      </div>
+
+      <div>
+        <div class="card-title" style="margin-bottom:5px;">
+          <span>次の1文字候補（Top-8）</span>
+          <span class="sub">クリックするとその1文字を強制入力できます</span>
+        </div>
+        <div class="cand-row" id="candRow"></div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="k-lbl">読み込み済み文字数</div>
+          <div class="k-val" id="kpiChars">0 文字</div>
+        </div>
+        <div class="kpi">
+          <div class="k-lbl">定数メモリ状態（KV-Cacheなし）</div>
+          <div class="k-val green" id="kpiMem">160.0 KB (O(1))</div>
+        </div>
+        <div class="kpi">
+          <div class="k-lbl">検証スコア</div>
+          <div class="k-val" id="kpiScore">-</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>大脳皮質ニューロン発火 &amp; 信号フロー（Φ = ∏ Φc）</span>
+        <span class="sub">32コラム発火＋16短期〜長期記憶＋ヘブ連想＋全層直接出力</span>
+      </div>
+      <div style="position:relative;width:100%;border-radius:12px;overflow:hidden;border:1px solid rgba(56,189,248,0.22);background:radial-gradient(circle at 50% 25%, #0c1730 0%, #040711 100%);">
+        <canvas id="brainCanvas" style="display:block;width:100%;height:385px;"></canvas>
+      </div>
+      <div id="flowWrap" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PRESETS = {"en2": [{"name": "Lily（おもちゃ）", "text": "Once upon a time, there was a little girl named Lily. She loved to"}, {"name": "Tom（青い鍵）", "text": "Tom found a shiny blue key in the garden. He ran to his mom and said,"}, {"name": "Dog（赤いボール）", "text": "The little dog was very sad because he lost his favorite red ball. Suddenly,"}, {"name": "Tim（新しい物語）", "text": "Once upon a time, there was a little boy named Tim. One day,"}]};
+let currentLang = "en2";
+let sessionId = null;
+let streaming = false;
+let streamTimer = null;
+let promptText = "";
+let genText = "";
+let busy = false;
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  });
+  return await res.json();
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+function renderPresets() {
+  const box = document.getElementById("presetsBox");
+  box.innerHTML = "";
+  for (const p of PRESETS[currentLang]) {
+    const b = document.createElement("button");
+    b.className = "preset-btn";
+    b.textContent = p.name;
+    b.onclick = () => { document.getElementById("promptInput").value = p.text; resetWithPrompt(); };
+    box.appendChild(b);
+  }
+}
+
+function switchLang(lang) {
+  stopStream();
+  currentLang = lang;
+  for (const k of ["en2"]) {
+    document.getElementById("btn-" + k).classList.toggle("active", k === lang);
+  }
+  renderPresets();
+  document.getElementById("promptInput").value = PRESETS[lang][0].text;
+  resetWithPrompt();
+}
+
+function renderStory() {
+  const pEl = document.getElementById("promptSpan");
+  const gEl = document.getElementById("genSpan");
+  pEl.textContent = promptText;
+  if (genText.length > 0) {
+    const body = genText.slice(0, -1);
+    const last = genText.slice(-1);
+    gEl.innerHTML = escapeHtml(body) + '<span class="last-char">' + escapeHtml(last) + '</span>';
+  } else {
+    gEl.innerHTML = "";
+  }
+  const box = document.getElementById("storyBox");
+  box.scrollTop = box.scrollHeight;
+}
+
+// --- Live 60fps Cortical Neuron Network Visualizer ---
+let brainState = {
+  tel: null,
+  smoothNeurons: [new Float32Array(32), new Float32Array(32), new Float32Array(32), new Float32Array(32)],
+  smoothHeads:   [new Float32Array(16), new Float32Array(16), new Float32Array(16), new Float32Array(16)],
+  pulses: []
+};
+
+function triggerSignalPulses(tel) {
+  if (!tel || !tel.layer_views) return;
+  const now = performance.now();
+  const pickTopIdx = (arr, k) => arr.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).slice(0, k).map(p => p[1]);
+  const tops = tel.layer_views.map(lv => pickTopIdx(lv.neurons || [], 5));
+  for (const j of tops[0]) brainState.pulses.push({ stage: 0, fromIdx: 0, toIdx: j, t0: now, dur: 210, color: "#38bdf8" });
+  for (let l = 0; l < 3; l++) {
+    const col = tel.layer_views[l + 1].color;
+    for (let k = 0; k < 4; k++) {
+      brainState.pulses.push({
+        stage: l + 1, fromIdx: tops[l][k % tops[l].length], toIdx: tops[l + 1][k % tops[l + 1].length],
+        t0: now + (l + 1) * 75, dur: 210, color: col
+      });
+    }
+  }
+  for (let l = 0; l < 4; l++) {
+    brainState.pulses.push({ stage: 10 + l, fromIdx: tops[l][0], toIdx: 0, t0: now + l * 65 + 90, dur: 260, color: tel.layer_views[l].color });
+  }
+  if (brainState.pulses.length > 90) brainState.pulses = brainState.pulses.slice(-90);
+}
+
+function drawBrainLoop(now) {
+  const canvas = document.getElementById("brainCanvas");
+  if (!canvas) { requestAnimationFrame(drawBrainLoop); return; }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = canvas.clientWidth || 560;
+  const cssH = canvas.clientHeight || 385;
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const tel = brainState.tel;
+  const padL = 92, padR = 54;
+  const usableW = Math.max(200, cssW - padL - padR);
+  const neuronSpanW = usableW * 0.66;
+  const memStartX = padL + neuronSpanW + 18;
+  const memSpanW = usableW * 0.30;
+  const yIn = 34, yOut = cssH - 34;
+  const layerYs = [96, 158, 220, 282];
+  const centerX = padL + neuronSpanW * 0.5;
+
+  if (tel && tel.layer_views) {
+    for (let l = 0; l < 4; l++) {
+      const lv = tel.layer_views[l];
+      for (let i = 0; i < 32; i++) brainState.smoothNeurons[l][i] += ((lv.neurons[i] || 0) - brainState.smoothNeurons[l][i]) * 0.28;
+      for (let h = 0; h < 16; h++) brainState.smoothHeads[l][h] += ((lv.energies[h] || 0) - brainState.smoothHeads[l][h]) * 0.28;
+    }
+  }
+
+  const neuronX = (i) => padL + (i / 31) * neuronSpanW;
+  const memX = (h) => memStartX + (h / 15) * memSpanW;
+  const colors = ["#38bdf8", "#818cf8", "#c084fc", "#f472b6"];
+  const defaultLabels = ["L0-L2 (τ:1-200)", "L3 (τ≈67)", "L4 (τ≈125)", "L5 (τ≈200)"];
+  const labels = (tel && tel.layer_views && tel.layer_views.length === 4)
+    ? tel.layer_views.map((lv, idx) => lv.short || defaultLabels[idx])
+    : defaultLabels;
+
+  for (let l = 0; l < 4; l++) {
+    const y = layerYs[l];
+    ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+    ctx.strokeStyle = colors[l] + "35";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(10, y - 22, cssW - 20, 44, 10); ctx.fill(); ctx.stroke();
+    ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    const parts = labels[l].split(" ");
+    if (parts.length >= 2) {
+      ctx.fillStyle = colors[l];
+      ctx.font = "700 11px 'Inter','Hiragino Sans',sans-serif";
+      ctx.fillText(parts[0], 16, y - 7);
+      ctx.fillStyle = "rgba(148,163,184,0.92)";
+      ctx.font = "600 9.5px 'Inter','Hiragino Sans',monospace";
+      ctx.fillText(parts.slice(1).join(" ").replace(/[()]/g, ""), 16, y + 8);
+    } else {
+      ctx.fillStyle = colors[l];
+      ctx.font = "700 11px 'Inter','Hiragino Sans',sans-serif";
+      ctx.fillText(labels[l], 16, y);
+    }
+  }
+
+  ctx.fillStyle = "rgba(148,163,184,0.75)";
+  ctx.font = "600 10px 'Inter','Hiragino Sans',sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("皮質ニューロン群（640個 → 32コラム発火）", centerX, 66);
+  ctx.fillText("16ヘッド記憶 (短→長)", memStartX + memSpanW * 0.5, 66);
+
+  for (let l = 0; l < 3; l++) {
+    const yA = layerYs[l], yB = layerYs[l + 1];
+    const nA = brainState.smoothNeurons[l], nB = brainState.smoothNeurons[l + 1];
+    for (let i = 0; i < 32; i += 2) {
+      if (nA[i] < 0.25) continue;
+      for (const tIdx of [i, (i + 3) % 32, (i + 29) % 32]) {
+        const st = nA[i] * (0.35 + 0.65 * nB[tIdx]);
+        ctx.strokeStyle = colors[l + 1] + Math.round(Math.min(0.45, st * 0.42) * 255).toString(16).padStart(2, "0");
+        ctx.lineWidth = 0.7 + st * 1.1;
+        ctx.beginPath(); ctx.moveTo(neuronX(i), yA + 6); ctx.lineTo(neuronX(tIdx), yB - 6); ctx.stroke();
+      }
+    }
+  }
+
+  for (let i = 0; i < 32; i += 2) {
+    const v = brainState.smoothNeurons[0][i];
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(0.08 + v * 0.36).toFixed(2)})`;
+    ctx.lineWidth = 0.7 + v * 1.1;
+    ctx.beginPath(); ctx.moveTo(centerX, yIn + 15); ctx.lineTo(neuronX(i), layerYs[0] - 8); ctx.stroke();
+  }
+
+  for (let l = 0; l < 4; l++) {
+    const lv = tel && tel.layer_views ? tel.layer_views[l] : null;
+    const dzE = lv ? lv.dz_energy : 0.25;
+    ctx.strokeStyle = colors[l] + Math.round((0.18 + dzE * 0.55) * 255).toString(16).padStart(2, "0");
+    ctx.lineWidth = 1.0 + dzE * 1.8;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(cssW - 14, layerYs[l]); ctx.quadraticCurveTo(cssW - 2, (layerYs[l] + yOut) * 0.5, centerX + 18, yOut); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  for (let i = 0; i < 32; i += 2) {
+    const v = brainState.smoothNeurons[3][i];
+    ctx.strokeStyle = `rgba(52, 211, 153, ${(0.08 + v * 0.42).toFixed(2)})`;
+    ctx.lineWidth = 0.8 + v * 1.3;
+    ctx.beginPath(); ctx.moveTo(neuronX(i), layerYs[3] + 8); ctx.lineTo(centerX, yOut - 16); ctx.stroke();
+  }
+
+  for (let l = 0; l < 4; l++) {
+    const y = layerYs[l], col = colors[l];
+    const nArr = brainState.smoothNeurons[l], hArr = brainState.smoothHeads[l];
+    const lv = tel && tel.layer_views ? tel.layer_views[l] : null;
+    for (let i = 0; i < 32; i++) {
+      const act = nArr[i], x = neuronX(i), r = 2.6 + act * 4.2;
+      if (act > 0.35) {
+        const g = ctx.createRadialGradient(x, y, 0.5, x, y, r * 2.8);
+        g.addColorStop(0, col + "cc"); g.addColorStop(1, col + "00");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = act > 0.68 ? "#ffffff" : col;
+      ctx.globalAlpha = 0.24 + act * 0.76;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1.0;
+    }
+    for (let h = 0; h < 16; h++) {
+      const en = hArr[h], alpha = lv && lv.alphas ? lv.alphas[h] : 0.5, x = memX(h);
+      const barH = 4 + en * 18;
+      ctx.fillStyle = col; ctx.globalAlpha = 0.25 + alpha * 0.75;
+      ctx.fillRect(x - 2.2, y + 9 - barH, 4.4, barH);
+      ctx.globalAlpha = 1.0;
+    }
+  }
+
+  brainState.pulses = brainState.pulses.filter(p => now <= p.t0 + p.dur);
+  for (const p of brainState.pulses) {
+    if (now < p.t0) continue;
+    const u = Math.min(1, (now - p.t0) / p.dur);
+    let x, y;
+    if (p.stage === 0) {
+      x = centerX + (neuronX(p.toIdx) - centerX) * u;
+      y = (yIn + 14) + (layerYs[0] - (yIn + 14)) * u;
+    } else if (p.stage >= 1 && p.stage <= 3) {
+      x = neuronX(p.fromIdx) + (neuronX(p.toIdx) - neuronX(p.fromIdx)) * u;
+      y = layerYs[p.stage - 1] + (layerYs[p.stage] - layerYs[p.stage - 1]) * u;
+    } else {
+      const l = p.stage - 10;
+      const sx = cssW - 14, sy = layerYs[l], cx = cssW - 2, cy = (sy + yOut) * 0.5, ex = centerX + 18, ey = yOut, omt = 1 - u;
+      x = omt * omt * sx + 2 * omt * u * cx + u * u * ex;
+      y = omt * omt * sy + 2 * omt * u * cy + u * u * ey;
+    }
+    const g = ctx.createRadialGradient(x, y, 0.5, x, y, 8);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(0.45, p.color); g.addColorStop(1, p.color + "00");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const inCh = tel && tel.input_char ? tel.input_char : "…";
+  const top1 = tel && tel.top_candidates && tel.top_candidates[0] ? tel.top_candidates[0] : null;
+  const outCh = top1 ? top1.disp : "…";
+  const outProb = top1 ? top1.prob.toFixed(0) + "%" : "";
+  const nCols = tel ? tel.n_cols : 1;
+
+  const gIn = ctx.createRadialGradient(centerX, yIn, 2, centerX, yIn, 28);
+  gIn.addColorStop(0, "rgba(56,189,248,0.65)"); gIn.addColorStop(1, "rgba(56,189,248,0)");
+  ctx.fillStyle = gIn; ctx.beginPath(); ctx.arc(centerX, yIn, 28, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0b1930"; ctx.strokeStyle = "#38bdf8"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(centerX, yIn, 16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#ffffff"; ctx.font = "800 15px 'Hiragino Sans','Meiryo',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(inCh, centerX, yIn + 1);
+  ctx.fillStyle = "#7dd3fc"; ctx.font = "700 11px 'Hiragino Sans',sans-serif"; ctx.textAlign = "right";
+  ctx.fillText("入力 1文字 →", centerX - 24, yIn);
+
+  const gOut = ctx.createRadialGradient(centerX, yOut, 2, centerX, yOut, 30);
+  gOut.addColorStop(0, "rgba(52,211,153,0.7)"); gOut.addColorStop(1, "rgba(52,211,153,0)");
+  ctx.fillStyle = gOut; ctx.beginPath(); ctx.arc(centerX, yOut, 30, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#06291f"; ctx.strokeStyle = "#34d399"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(centerX, yOut, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#ffffff"; ctx.font = "800 15px 'Hiragino Sans','Meiryo',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(outCh, centerX, yOut + 1);
+  ctx.fillStyle = "#6ee7b7"; ctx.font = "700 11px 'Hiragino Sans',sans-serif"; ctx.textAlign = "right";
+  ctx.fillText("次の1文字予測 →", centerX - 25, yOut);
+  if (outProb) {
+    ctx.textAlign = "left";
+    ctx.fillText(`${outProb}（${nCols}コラム統合 Φ）`, centerX + 25, yOut);
+  }
+  requestAnimationFrame(drawBrainLoop);
+}
+requestAnimationFrame(drawBrainLoop);
+
+function renderTelemetry(tel) {
+  if (!tel) return;
+  brainState.tel = tel;
+  triggerSignalPulses(tel);
+
+  document.getElementById("kpiChars").textContent = tel.total_chars + " 文字";
+  document.getElementById("kpiMem").textContent = (tel.state_bytes / 1024).toFixed(1) + " KB（定数 O(1)）";
+  document.getElementById("kpiScore").textContent = tel.kpi;
+
+  const candRow = document.getElementById("candRow");
+  candRow.innerHTML = "";
+  for (const c of tel.top_candidates) {
+    const btn = document.createElement("button");
+    btn.className = "cand-pill";
+    btn.innerHTML = '<span class="cand-ch">' + escapeHtml(c.disp) + '</span><span class="cand-p">' + c.prob.toFixed(1) + '%</span>';
+    btn.onclick = () => stepOnce(c.char);
+    candRow.appendChild(btn);
+  }
+
+  const wrap = document.getElementById("flowWrap");
+  wrap.innerHTML = "";
+  tel.layer_views.forEach((lv) => {
+    const card = document.createElement("div");
+    card.className = "layer-card";
+    card.style.borderColor = lv.color + "45";
+    const predsHtml = lv.top3.map(p => `<span class="mini-pred"><b>${escapeHtml(p.disp)}</b> ${p.prob.toFixed(0)}%</span>`).join("");
+    card.innerHTML = `
+      <div class="layer-top">
+        <div class="layer-name">
+          <span class="dot" style="background:${lv.color};box-shadow:0 0 8px ${lv.color};"></span>
+          <span>${lv.title}</span>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <div class="layer-preds">${predsHtml}</div>
+        <span class="layer-tau">${lv.tau}</span>
+      </div>
+    `;
+    wrap.appendChild(card);
+  });
+}
+
+async function resetWithPrompt() {
+  stopStream();
+  if (busy) return;
+  busy = true;
+  document.getElementById("statusTxt").textContent = "プロンプトを1文字ずつ読込中...";
+  try {
+    const prompt = document.getElementById("promptInput").value;
+    const data = await api("/api/reset", { session_id: sessionId, lang: currentLang, prompt });
+    sessionId = data.session_id;
+    promptText = data.prompt;
+    genText = "";
+    renderStory();
+    renderTelemetry(data.telemetry);
+    document.getElementById("statusTxt").textContent = `読込完了（${data.elapsed_ms} ms）`;
+  } finally {
+    busy = false;
+  }
+}
+
+async function stepOnce(forceChar = null) {
+  if (busy) return;
+  if (!sessionId) await resetWithPrompt();
+  busy = true;
+  try {
+    const temp = parseFloat(document.getElementById("slTemp").value);
+    const top_k = parseInt(document.getElementById("slTopK").value, 10);
+    const data = await api("/api/step", { session_id: sessionId, lang: currentLang, temp, top_k, force_char: forceChar });
+    sessionId = data.session_id;
+    genText += data.char;
+    renderStory();
+    renderTelemetry(data.telemetry);
+    document.getElementById("statusTxt").textContent = `生成: 「${data.disp}」(${data.prob.toFixed(1)}%) · ${data.elapsed_ms} ms`;
+  } finally {
+    busy = false;
+  }
+}
+
+function stopStream() {
+  streaming = false;
+  if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
+  const btn = document.getElementById("btnStream");
+  btn.textContent = "▶ 1文字ずつ連続生成";
+  btn.className = "btn btn-primary";
+}
+
+async function streamLoop() {
+  if (!streaming) return;
+  await stepOnce(null);
+  if (!streaming) return;
+  const delay = parseInt(document.getElementById("slSpeed").value, 10);
+  streamTimer = setTimeout(streamLoop, delay);
+}
+
+async function toggleStream() {
+  if (streaming) { stopStream(); return; }
+  if (!sessionId) await resetWithPrompt();
+  streaming = true;
+  const btn = document.getElementById("btnStream");
+  btn.textContent = "⏸ 一時停止";
+  btn.className = "btn btn-stop";
+  streamLoop();
+}
+
+window.addEventListener("load", () => { switchLang("en2"); });
+</script>
+</body>
+</html>
