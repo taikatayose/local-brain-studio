@@ -213,18 +213,18 @@
 <div class="howto">
   <div class="howto-steps">
     <div class="howto-step">
-      <div class="howto-step-head"><span class="step-num">1</span> 覚えさせたいルールを選ぶ</div>
-      左の表で <span class="ui-chip">目標出力（0 / 1）</span> ボタンを押すか、初期設定の <b>XOR</b> のまま進める（非線形分離が必要な代表問題）。
+      <div class="howto-step-head"><span class="step-num">1</span> 全4パターンに好きにラベルを付ける</div>
+      0 か 1 の入力が 2 つある全 4 パターン（0,0 / 0,1 / 1,0 / 1,1）に対して、左の表の <span class="ui-chip">目標出力（0 / 1）</span> ボタンで好きにラベル付けをする。
     </div>
     <div class="howto-arrow">➜</div>
     <div class="howto-step">
-      <div class="howto-step-head"><span class="step-num">2</span> リアルタイム学習を動かす</div>
-      左上の青ボタン <span class="ui-chip">▶ 連続学習</span> を押す。中央の回路図のシナプスがリアルタイムに変化し、右の<b>決定境界</b>が自動で分離していく。
+      <div class="howto-step-head"><span class="step-num">2</span> 連続学習を押して覚えさせる</div>
+      左上の <span class="ui-chip">▶ 連続学習</span> ボタンを押すと、設定した入力とラベルの組み合わせをリアルタイムに学習し始める。
     </div>
     <div class="howto-arrow">➜</div>
     <div class="howto-step">
-      <div class="howto-step-head"><span class="step-num">3</span> 双方向結合を外して実験</div>
-      上部の <span class="ui-chip">逆向き結合 (B2)</span> や <span class="ui-chip">横結合 (W_lat)</span> のチェックを外し <span class="ui-chip">🔄 重みリセット</span> → 再学習すると双方向結合の役割が分かる。
+      <div class="howto-step-head"><span class="step-num">3</span> 正しく予測できるようになる</div>
+      学習が進むにつれて、すべての入力とラベルの組み合わせを正しく予測できるようになっていく（左の予測バーや右の 2D マップで確認できる）。
     </div>
   </div>
 </div>
