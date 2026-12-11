@@ -105,17 +105,18 @@
     }
     @media (max-width: 900px) { .conveyor-wrap { grid-template-columns: 1fr; } }
     .belt-box {
-      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; min-width: 0;
     }
     .belt-head {
       display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem;
       font-weight: 700; color: var(--muted); margin-bottom: 8px;
     }
     .belt-strip {
-      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; align-items: center;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+      gap: 5px; align-items: center;
     }
     .belt-item {
-      flex: 0 0 auto; width: 44px; height: 44px; border-radius: 9px; overflow: hidden;
+      width: 100%; aspect-ratio: 1 / 1; border-radius: 7px; overflow: hidden;
       border: 2px solid #e2e8f0; position: relative; opacity: 0.35; transition: all 0.15s;
     }
     .belt-item.seen { opacity: 1; border-color: #818cf8; }
@@ -875,9 +876,6 @@
         el.classList.toggle("seen", isFull220 || idx < seenCount);
         el.classList.toggle("active", !isFull220 && idx === seenCount - 1);
       });
-      if (!isFull220 && seenCount > 0 && beltItems[seenCount - 1]) {
-        beltItems[seenCount - 1].scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-      }
 
       // Input & GT mask
       const badge = document.getElementById("sampleBadge");
@@ -1065,9 +1063,8 @@
       document.getElementById("loadingBanner").style.display = "none";
       document.getElementById("mainStage").style.display = "grid";
 
-      // Reset to untrained (0 imgs) and immediately auto-start real-time live learning!
+      // Reset to untrained (0 imgs) and wait for the user to press Start
       resetBrain();
-      setTimeout(startPlay, 350);
     }
 
     init().catch(err => {
