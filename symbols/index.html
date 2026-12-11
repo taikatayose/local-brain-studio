@@ -113,7 +113,7 @@
     background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b; cursor: pointer;
     transition: all 0.12s;
   }
-  .cls-chip.custom { background: #fffbeb; border-color: #fbbf24; color: #92400e; }
+  .cls-chip.custom { background: #f1f5f9; border-color: #cbd5e1; color: #1e293b; }
   .cls-chip.selected { box-shadow: 0 0 0 2px #f43f5e; border-color: #f43f5e; }
   .cls-chip img { width: 18px; height: 18px; border-radius: 4px; background: #0f172a; }
   .cls-del {
@@ -366,8 +366,8 @@ function renderSvgNet(svgId, isLb, predId) {
   const lastH = nodePos[nodePos.length - 1];
   for (const o of outPts) {
     const isHit = (predId != null && o.c.id === predId);
-    const col = isHit ? accent : (o.c.is_base ? "#cbd5e1" : "#fbbf24");
-    const sw = isHit ? 2.0 : (o.c.is_base ? 0.7 : 1.1);
+    const col = isHit ? accent : "#cbd5e1";
+    const sw = isHit ? 2.0 : 0.7;
     const op = isHit ? 0.9 : 0.45;
     for (const a of lastH) {
       html += `<line x1="${a.x}" y1="${a.y}" x2="${o.x}" y2="${o.y}" stroke="${col}" stroke-width="${sw}" opacity="${op}"/>`;
@@ -386,7 +386,7 @@ function renderSvgNet(svgId, isLb, predId) {
   const rOut = shown.length > 12 ? 5.2 : 7.0;
   for (const o of outPts) {
     const isHit = (predId != null && o.c.id === predId);
-    const fill = isHit ? accent : (o.c.is_base ? "#94a3b8" : "#f59e0b");
+    const fill = isHit ? accent : "#94a3b8";
     html += `<circle cx="${o.x}" cy="${o.y}" r="${isHit ? rOut + 2 : rOut}" fill="${fill}" stroke="#fff" stroke-width="1.5"/>`;
     const nm = o.c.name.length > 6 ? o.c.name.slice(0, 6) + "…" : o.c.name;
     html += `<text x="${o.x + 12}" y="${o.y + 3.5}" font-size="${shown.length > 12 ? 9.5 : 11}" font-weight="${isHit ? 900 : 700}" fill="${isHit ? accent : '#334155'}">${nm}</text>`;
@@ -452,8 +452,8 @@ function renderBars(elId, rows, color) {
   const sorted = rows.slice().sort((a, b) => b.score - a.score).slice(0, 12);
   document.getElementById(elId).innerHTML = sorted.map((r) => `
     <div class="bar-row">
-      <div class="bar-lbl" title="${r.name}">${r.is_new ? "☆" : ""}${r.name}</div>
-      <div class="bar-trk"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, r.score))}%;background:${r.is_new ? '#f59e0b' : color};"></div></div>
+      <div class="bar-lbl" title="${r.name}">${r.name}</div>
+      <div class="bar-trk"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, r.score))}%;background:${color};"></div></div>
       <div class="bar-val">${r.score.toFixed(1)}%</div>
     </div>
   `).join("");
