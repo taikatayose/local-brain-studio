@@ -1013,8 +1013,18 @@
     }
 
     function startPlay() {
+      const isFreshStart = isFull220 || seenCount === 0 || seenCount >= pack.meta.n_stream;
       if (isFull220 || seenCount >= pack.meta.n_stream) {
         resetBrain();
+      }
+      if (isFreshStart && pack && pack.meta.samples.length > 1) {
+        const nS = pack.meta.samples.length;
+        let nextIdx = selectedSample;
+        while (nextIdx === selectedSample) {
+          nextIdx = Math.floor(Math.random() * nS);
+        }
+        selectedSample = nextIdx;
+        renderAll();
       }
       playing = true;
       const btn = document.getElementById("btnPlay");
