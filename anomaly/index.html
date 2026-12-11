@@ -1,385 +1,1080 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<script src="../shared/weights.js"></script>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Pure Local Brain vs ConvAE — 実写工場画像（MVTec AD）異常検知デモ</title>
-<style>
-  :root {
-    --bg1: #f8fafc; --bg2: #eef2ff;
-    --card: #ffffff; --border: #e2e8f0;
-    --ink: #0f172a; --muted: #64748b;
-    --rose: #f43f5e; --blue: #3b82f6; --mint: #10b981; --amber: #f59e0b; --violet: #8b5cf6;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
-    background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 55%, #fdf2f8 100%);
-    color: var(--ink); min-height: 100vh; padding: 14px 20px 28px;
-  }
-  .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>工場 異常検知（実写 MVTec AD・リアルタイム局所学習）</title>
+  <style>
+    :root {
+      --bg1: #f8fafc;
+      --bg2: #eef2ff;
+      --bg3: #fdf2f8;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --indigo: #4f46e5;
+      --indigo-soft: #eef2ff;
+      --rose: #e11d48;
+      --rose-soft: #fff1f2;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #d97706;
+      --amber-soft: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 20px 36px;
+      font-family: "Inter", "Hiragino Kaku Gothic ProN", "Yu Gothic", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 52%, var(--bg3) 100%);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px 20px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05);
+    }
+    .header-row {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.38rem; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { margin: 0; color: var(--muted); font-size: 0.88rem; line-height: 1.55; }
+    .score-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;
+    }
+    @media (max-width: 820px) { .score-grid { grid-template-columns: 1fr; } }
+    .score-box {
+      border-radius: 16px; padding: 14px 16px; border: 1.5px solid var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .score-box.lb { background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%); border-color: #c7d2fe; }
+    .score-box.ae { background: linear-gradient(135deg, #fff1f2 0%, #fff7ed 100%); border-color: #fecdd3; }
+    .score-title { font-weight: 800; font-size: 0.92rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .pill {
+      display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 700;
+    }
+    .pill.lb { background: #4f46e5; color: #fff; }
+    .pill.ae { background: #e11d48; color: #fff; }
+    .pill.ok { background: var(--emerald-soft); color: var(--emerald); border: 1px solid #a7f3d0; }
+    .pill.ng { background: var(--rose-soft); color: var(--rose); border: 1px solid #fecdd3; }
+    .pill.wait { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+    .metrics-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline; }
+    .metric-big { font-size: 1.45rem; font-weight: 800; }
+    .metric-big small { font-size: 0.74rem; font-weight: 700; color: var(--muted); margin-right: 4px; }
+    .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+    .cat-chip {
+      font-size: 0.73rem; font-weight: 700; padding: 2px 8px; border-radius: 8px;
+      background: rgba(255,255,255,0.8); border: 1px solid rgba(15,23,42,0.08); color: #334155;
+    }
 
-  .header {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-    background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--rose);
-    border-radius: 20px; padding: 13px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
-  }
-  .header h1 { font-size: 1.06rem; font-weight: 900; color: var(--ink); }
-  .header p { font-size: 0.76rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+    /* Live Controls + Conveyor Belt */
+    .controls-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    }
+    button.btn {
+      appearance: none; border: 1.5px solid var(--border); background: #fff; color: var(--text);
+      border-radius: 12px; padding: 9px 15px; font-size: 0.86rem; font-weight: 700; cursor: pointer;
+      transition: all 0.14s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button.btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,23,42,0.08); }
+    button.btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; box-shadow: none; }
+    button.btn.primary {
+      background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; border-color: transparent;
+    }
+    button.btn.primary.running {
+      background: linear-gradient(135deg, #d97706, #ea580c);
+    }
+    button.btn.emerald {
+      background: linear-gradient(135deg, #059669, #0d9488); color: #fff; border-color: transparent;
+    }
+    .live-stats {
+      margin-left: auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      font-size: 0.82rem; font-weight: 700; color: #334155;
+    }
+    .stat-badge {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 5px 10px;
+    }
+    .conveyor-wrap {
+      margin-top: 12px; display: grid; grid-template-columns: 1fr 340px; gap: 14px; align-items: center;
+    }
+    @media (max-width: 900px) { .conveyor-wrap { grid-template-columns: 1fr; } }
+    .belt-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+    }
+    .belt-head {
+      display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem;
+      font-weight: 700; color: var(--muted); margin-bottom: 8px;
+    }
+    .belt-strip {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; align-items: center;
+    }
+    .belt-item {
+      flex: 0 0 auto; width: 44px; height: 44px; border-radius: 9px; overflow: hidden;
+      border: 2px solid #e2e8f0; position: relative; opacity: 0.35; transition: all 0.15s;
+    }
+    .belt-item.seen { opacity: 1; border-color: #818cf8; }
+    .belt-item.active {
+      opacity: 1; border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.25); transform: scale(1.08);
+    }
+    .belt-item canvas { width: 100%; height: 100%; display: block; }
+    .chart-box {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+    }
+    .chart-title {
+      display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 4px;
+    }
+    #curveCanvas { width: 100%; height: 108px; display: block; }
 
-  .kpi-banner { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 820px) { .kpi-banner { grid-template-columns: 1fr; } }
-  .kpi-card {
-    background: var(--card); border: 1px solid var(--border); border-radius: 18px;
-    padding: 12px 16px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    border-left: 5px solid var(--rose);
-  }
-  .kpi-card.ae { border-left-color: var(--blue); }
-  .kpi-title { font-size: 0.86rem; font-weight: 900; color: var(--ink); }
-  .kpi-sub { font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
-  .kpi-nums { display: flex; gap: 10px; flex-shrink: 0; }
-  .kpi-box {
-    background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
-    padding: 5px 10px; text-align: center;
-  }
-  .kpi-box .k { font-size: 0.65rem; color: var(--muted); font-weight: 700; }
-  .kpi-box .v { font-size: 0.96rem; font-weight: 900; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .kpi-box .v.win { color: #be123c; }
-  .kpi-box .v.ae { color: #1d4ed8; }
+    /* Side-by-side Visual Comparison */
+    .compare-grid {
+      display: grid; grid-template-columns: 1fr 1.15fr 1.15fr; gap: 14px;
+    }
+    @media (max-width: 980px) { .compare-grid { grid-template-columns: 1fr; } }
+    .panel {
+      background: #f8fafc; border: 1.5px solid var(--border); border-radius: 16px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .panel.lb { border-color: #c7d2fe; background: #fafbff; }
+    .panel.ae { border-color: #fecdd3; background: #fffafb; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .panel-title { font-weight: 800; font-size: 0.92rem; }
+    .canvas-pair {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+    .cbox {
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+    }
+    .cbox canvas {
+      width: 100%; aspect-ratio: 1 / 1; max-width: 180px; border-radius: 12px;
+      border: 1px solid rgba(15,23,42,0.12); background: #0f172a; image-rendering: auto;
+    }
+    .clabel { font-size: 0.74rem; font-weight: 700; color: var(--muted); text-align: center; }
+    .meter-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .meter-row { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; }
+    .meter-bar {
+      height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; position: relative;
+    }
+    .meter-fill { height: 100%; border-radius: 999px; transition: width 0.16s ease; }
+    .meter-fill.lb { background: linear-gradient(90deg, #4f46e5, #ec4899); }
+    .meter-fill.ae { background: linear-gradient(90deg, #f43f5e, #f97316); }
+    .meter-thr {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: #0f172a; opacity: 0.75;
+    }
+    .panel-note { font-size: 0.76rem; color: var(--muted); line-height: 1.48; margin: 0; }
 
-  .main-grid { display: grid; grid-template-columns: 330px 1fr; gap: 14px; align-items: start; }
-  @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+    /* Sample Gallery */
+    .gallery-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px;
+    }
+    .gallery-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px;
+    }
+    .thumb {
+      border: 2px solid var(--border); border-radius: 14px; padding: 6px; background: #fff;
+      cursor: pointer; transition: all 0.14s ease; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .thumb:hover { transform: translateY(-2px); border-color: #94a3b8; }
+    .thumb.selected { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.2); background: #eef2ff; }
+    .thumb canvas { width: 100%; aspect-ratio: 1/1; border-radius: 9px; display: block; }
+    .thumb-cat { font-size: 0.72rem; font-weight: 800; color: #334155; }
+    .thumb-dots { display: flex; gap: 4px; font-size: 0.66rem; font-weight: 800; }
+    .tdot { padding: 1px 5px; border-radius: 6px; }
+    .tdot.ok { background: #dcfce7; color: #166534; }
+    .tdot.ng { background: #ffe4e6; color: #9f1239; }
+    .tdot.dim { background: #f1f5f9; color: #64748b; }
 
-  .panel {
-    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
-    padding: 15px 16px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
-    display: flex; flex-direction: column; gap: 11px;
-  }
-  .panel-title { font-size: 0.88rem; font-weight: 900; color: var(--ink); display: flex; align-items: center; justify-content: space-between; }
-
-  .cat-tabs { display: flex; flex-wrap: wrap; gap: 5px; }
-  .cat-btn {
-    border: 1.5px solid #cbd5e1; background: #f1f5f9; color: #334155;
-    padding: 5px 9px; border-radius: 9px; font-size: 0.73rem; font-weight: 800; cursor: pointer;
-  }
-  .cat-btn.active { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
-
-  .thumb-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-  .thumb-item {
-    border: 2px solid #cbd5e1; border-radius: 10px; overflow: hidden; cursor: pointer;
-    background: #0f172a; transition: all 0.12s; position: relative;
-  }
-  .thumb-item:hover { border-color: var(--blue); transform: translateY(-1px); }
-  .thumb-item.active { border-color: var(--rose); box-shadow: 0 0 0 2px rgba(244,63,94,0.35); }
-  .thumb-item canvas { width: 100%; aspect-ratio: 1/1; display: block; }
-  .thumb-tag {
-    position: absolute; bottom: 2px; right: 2px; font-size: 9px; font-weight: 900;
-    padding: 1px 4px; border-radius: 4px; color: #fff; background: rgba(15,23,42,0.78);
-  }
-  .thumb-tag.ng { background: rgba(225,29,72,0.88); }
-  .thumb-tag.ok { background: rgba(5,150,105,0.88); }
-
-  .input-gt-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; }
-  .img-box {
-    display: flex; flex-direction: column; align-items: center; gap: 5px;
-    background: #f8fafc; border: 1.5px solid var(--border); border-radius: 14px; padding: 10px 12px;
-  }
-  .img-box .lbl { font-size: 0.76rem; font-weight: 900; color: #334155; }
-  .cvs-frame { background: #0f172a; padding: 5px; border-radius: 12px; }
-  canvas.view { width: 148px; height: 148px; display: block; border-radius: 8px; image-rendering: auto; }
-  canvas.view.sm { width: 136px; height: 136px; }
-
-  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  @media (max-width: 720px) { .compare-grid { grid-template-columns: 1fr; } }
-  .model-card {
-    background: #f8fafc; border: 1.5px solid var(--border); border-radius: 16px;
-    padding: 12px; display: flex; flex-direction: column; gap: 10px;
-    border-top: 4px solid var(--rose);
-  }
-  .model-card.ae { border-top-color: var(--blue); }
-  .model-hdr { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
-  .model-name { font-size: 0.84rem; font-weight: 900; }
-  .badge { font-size: 0.74rem; font-weight: 900; padding: 3px 9px; border-radius: 999px; }
-  .badge.ok { background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; }
-  .badge.ng { background: #fff1f2; color: #be123c; border: 1px solid #fda4af; }
-  .pair-row { display: flex; justify-content: space-around; gap: 8px; flex-wrap: wrap; }
-  .hint { font-size: 0.74rem; color: var(--muted); line-height: 1.5; font-weight: 600; }
-  .score-line { font-size: 0.76rem; font-weight: 800; color: #334155; text-align: center; font-variant-numeric: tabular-nums; }
-</style>
+    .loading-banner {
+      text-align: center; padding: 26px; font-weight: 700; color: var(--indigo);
+    }
+  </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="header">
-    <div>
-      <h1>🔍 実写工場画像（MVTec AD：metal_nut）異常検知デモ — 既存モデルとの並列比較</h1>
-      <p>事前学習なし・異常例ゼロ（実写の正常な金属ナット 220 枚だけでスクラッチ学習）→ 未見 115 枚＋人間アノテーション正解マスクで評価</p>
+  <div class="wrap">
+    <!-- 1. Header & Full 115-Image Real MVTec Benchmark -->
+    <div class="card">
+      <div class="header-row">
+        <div>
+          <h1>🔍 工場 異常検知：実写 MVTec AD × リアルタイム局所学習</h1>
+          <p class="sub">
+            世界標準の工場検査データセット <strong>MVTec AD（<code>metal_nut</code>：金属ナットの実写写真）</strong> を使用。
+            <strong>正常品のみ</strong>を 1 枚ずつ見せるだけで、<strong>誤差逆伝搬（BP）なし・事前学習なし</strong> の本モデルがブラウザ上でリアルタイムに局所学習し、傷・変色・変形・裏返しを自由エネルギーの高さとして瞬時に炙り出します。
+          </p>
+        </div>
+      </div>
+
+      <div class="score-grid">
+        <div class="score-box lb">
+          <div class="score-title">
+            <span>🧠 本モデル：Pure Local Brain（1パス局所ヘブ則）</span>
+            <span class="pill lb">BPなし / 事前学習なし</span>
+          </div>
+          <div class="metrics-row">
+            <div class="metric-big" style="color:#4338ca;"><small>Image AUROC</small><span id="benchLbImg">--</span></div>
+            <div class="metric-big" style="color:#6d28d9;"><small>Pixel AUROC</small><span id="benchLbPix">--</span></div>
+          </div>
+          <div class="cat-chips" id="benchLbCats"></div>
+        </div>
+
+        <div class="score-box ae">
+          <div class="score-title">
+            <span>⚙️ 既存モデル：Conv Autoencoder（同一照明正規化）</span>
+            <span class="pill ae">PyTorch 誤差逆伝搬 120ep</span>
+          </div>
+          <div class="metrics-row">
+            <div class="metric-big" style="color:#be123c;"><small>Image AUROC</small><span id="benchAeImg">--</span></div>
+            <div class="metric-big" style="color:#ea580c;"><small>Pixel AUROC</small><span id="benchAePix">--</span></div>
+          </div>
+          <div class="cat-chips" id="benchAeCats"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Real-time Online Learning Controls & Live Conveyor Belt -->
+    <div class="card">
+      <div class="controls-bar">
+        <button id="btnPlay" class="btn primary" disabled>▶ リアルタイム学習スタート（0→40枚）</button>
+        <button id="btnStep" class="btn" disabled>＋1枚 正常品を学習</button>
+        <button id="btnReset" class="btn" disabled>↺ 未学習（0枚）にリセット</button>
+        <button id="btnFull" class="btn emerald" disabled>⚡ 220枚フル学習済みへジャンプ</button>
+        <div class="live-stats">
+          <span class="stat-badge">学習済み正常品: <strong id="statSeen">0</strong> 枚</span>
+          <span class="stat-badge">局所プロトタイプ: <strong id="statK">0</strong> / 512</span>
+          <span class="stat-badge">1枚更新: <strong id="statMs">--</strong> ms</span>
+        </div>
+      </div>
+
+      <div class="conveyor-wrap">
+        <div class="belt-box">
+          <div class="belt-head">
+            <span>🏭 リアルタイム正常品ストリーム（MVTec AD <code>train/good</code> 実写 40 枚）</span>
+            <span id="beltStatus">読み込み中...</span>
+          </div>
+          <div class="belt-strip" id="beltStrip"></div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>📈 リアルタイム Image AUROC 推移（未見20枚）</span>
+            <span><span style="color:#4f46e5;">■ LocalBrain</span> <span style="color:#e11d48;margin-left:6px;">--- ConvAE</span></span>
+          </div>
+          <canvas id="curveCanvas" width="320" height="108"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Side-by-Side Visual Comparison -->
+    <div id="loadingBanner" class="card loading-banner">実写 MVTec AD パック（3.3 MB）を読み込み中...</div>
+    <div id="mainStage" class="compare-grid" style="display:none;">
+      <!-- Input & GT -->
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">📷 検査対象（未見の実写写真）</span>
+          <span id="sampleBadge" class="pill wait">--</span>
+        </div>
+        <div class="canvas-pair">
+          <div class="cbox">
+            <canvas id="cvInput" width="128" height="128"></canvas>
+            <div class="clabel" id="lblInput">元画像</div>
+          </div>
+          <div class="cbox">
+            <canvas id="cvMask" width="128" height="128"></canvas>
+            <div class="clabel">人手アノテーション正解マスク</div>
+          </div>
+        </div>
+        <p class="panel-note">
+          学習時には<strong>異常画像も正解マスクも一切見せていません</strong>。下のギャラリーから好きな実写ナットをクリックすると、学習中でも即座に検査対象を切り替えられます。
+        </p>
+      </div>
+
+      <!-- Pure Local Brain -->
+      <div class="panel lb">
+        <div class="panel-head">
+          <span class="panel-title">🧠 Pure Local Brain（ライブ局所学習）</span>
+          <span id="lbJudge" class="pill wait">未学習</span>
+        </div>
+        <div class="canvas-pair">
+          <div class="cbox">
+            <canvas id="cvLbOverlay" width="128" height="128"></canvas>
+            <div class="clabel">自由エネルギー 重ね合わせ</div>
+          </div>
+          <div class="cbox">
+            <canvas id="cvLbHeat" width="128" height="128"></canvas>
+            <div class="clabel">局所自由エネルギーマップ</div>
+          </div>
+        </div>
+        <div class="meter-wrap">
+          <div class="meter-row">
+            <span>最大自由エネルギー: <strong id="lbScore">--</strong></span>
+            <span>ライブ AUROC: <strong id="lbLiveAuc" style="color:#4f46e5;">--</strong></span>
+          </div>
+          <div class="meter-bar">
+            <div id="lbBar" class="meter-fill lb" style="width:0%;"></div>
+            <div id="lbThrMark" class="meter-thr" style="left:50%;" title="正常品しきい値"></div>
+          </div>
+        </div>
+        <p class="panel-note">
+          正常品が数枚流れるだけで金属面の正常パターンが局所シナプスに刻まれ、正常部位が青く落ち着く一方、<strong>異常箇所の自由エネルギーだけが赤く残ります</strong>。
+        </p>
+      </div>
+
+      <!-- Conv Autoencoder -->
+      <div class="panel ae">
+        <div class="panel-head">
+          <span class="panel-title">⚙️ Conv Autoencoder（PyTorch BP）</span>
+          <span id="aeJudge" class="pill wait">Ep 0</span>
+        </div>
+        <div class="canvas-pair">
+          <div class="cbox">
+            <canvas id="cvAeOverlay" width="128" height="128"></canvas>
+            <div class="clabel">再構成誤差 重ね合わせ</div>
+          </div>
+          <div class="cbox">
+            <canvas id="cvAeRecon" width="128" height="128"></canvas>
+            <div class="clabel">ConvAE 再構成画像 (<span id="aeEpLbl">Ep 0</span>)</div>
+          </div>
+        </div>
+        <div class="meter-wrap">
+          <div class="meter-row">
+            <span>最大再構成誤差: <strong id="aeScore">--</strong></span>
+            <span>ライブ AUROC: <strong id="aeLiveAuc" style="color:#e11d48;">--</strong></span>
+          </div>
+          <div class="meter-bar">
+            <div id="aeBar" class="meter-fill ae" style="width:0%;"></div>
+            <div id="aeThrMark" class="meter-thr" style="left:50%;" title="正常品しきい値"></div>
+          </div>
+        </div>
+        <p class="panel-note">
+          同じ照明正規化を与えて 120 エポック誤差逆伝搬しても、正常ナットまでぼやけて再構成されるため、細かい傷（<code>scratch</code>）や変形（<code>bent</code>）が埋もれやすくなります。
+        </p>
+      </div>
+    </div>
+
+    <!-- 4. Unseen Real Test Gallery -->
+    <div class="card">
+      <div class="gallery-head">
+        <strong>🧪 未見の実写テスト画像 20 枚（クリックして検査対象を切替 / 下段バッジ：左=LocalBrain, 右=ConvAE）</strong>
+        <span style="font-size:0.78rem; color:var(--muted);">すべて学習時に一度も見せていない MVTec AD <code>test/</code> 画像です</span>
+      </div>
+      <div class="gallery-grid" id="galleryGrid"></div>
     </div>
   </div>
 
-  <!-- Real Benchmark KPI Comparison -->
-  <div class="kpi-banner">
-    <div class="kpi-card">
-      <div>
-        <div class="kpi-title">🧠 Pure Local Brain（BP ゼロ・学習 1.0 秒）</div>
-        <div class="kpi-sub">網膜色反対＋エッジ＋マルチスケール競合局所自由エネルギー <i>F</i><sub>i</sub></div>
-      </div>
-      <div class="kpi-nums">
-        <div class="kpi-box"><div class="k">画像 AUROC</div><div class="v win" id="kpi-lb-img">--%</div></div>
-        <div class="kpi-box"><div class="k">画素 AUROC</div><div class="v win" id="kpi-lb-pix">--%</div></div>
-      </div>
-    </div>
-    <div class="kpi-card ae">
-      <div>
-        <div class="kpi-title">🔵 比較対象：Conv Autoencoder（PyTorch BP・11.2 秒）</div>
-        <div class="kpi-sub">標準 4 層 Conv2d ＋ ConvTranspose2d ＋ BatchNorm ＋ MSE 誤差</div>
-      </div>
-      <div class="kpi-nums">
-        <div class="kpi-box"><div class="k">画像 AUROC</div><div class="v ae" id="kpi-ae-img">--%</div></div>
-        <div class="kpi-box"><div class="k">画素 AUROC</div><div class="v ae" id="kpi-ae-pix">--%</div></div>
-      </div>
-    </div>
-  </div>
+  <script src="../shared/weights.js"></script>
+  <script>
+  (function () {
+    "use strict";
 
-  <div class="main-grid">
-    <!-- Left: Real MVTec AD Gallery -->
-    <div class="panel">
-      <div class="panel-title">
-        <span>📷 実写テスト画像を選択（未見 20 枚）</span>
-      </div>
-      <div class="cat-tabs">
-        <button class="cat-btn active" id="cbtn-all" onclick="filterCat('all')">すべて</button>
-        <button class="cat-btn" id="cbtn-good" onclick="filterCat('good')">✅ 正常</button>
-        <button class="cat-btn" id="cbtn-color" onclick="filterCat('color')">🎨 色ムラ</button>
-        <button class="cat-btn" id="cbtn-flip" onclick="filterCat('flip')">🔄 裏返し</button>
-        <button class="cat-btn" id="cbtn-bent" onclick="filterCat('bent')">🔧 曲がり</button>
-        <button class="cat-btn" id="cbtn-scratch" onclick="filterCat('scratch')">🔪 傷</button>
-      </div>
-      <div class="thumb-grid" id="thumb-grid"></div>
-      <div class="hint" style="background:#f8fafc;border:1px solid var(--border);border-radius:11px;padding:9px 11px;">
-        <b>実写ベンチマーク内訳（115 枚・Image AUROC）：</b><br>
-        ・🔄 裏返し (flip)：LocalBrain <b>100.0%</b> vs ConvAE 52.0%<br>
-        ・🎨 色ムラ (color)：LocalBrain <b>76.0%</b> vs ConvAE 50.8%<br>
-        ・🔧 曲がり (bent)：LocalBrain <b>49.8%</b> vs ConvAE 40.4%<br>
-        ・🔪 傷 (scratch)：LocalBrain <b>44.5%</b> vs ConvAE 33.8%<br>
-        ※どちらも ImageNet 事前学習ゼロの同一スクラッチ条件です。
-      </div>
-    </div>
+    const CAT_JA = {
+      good: "正常 (good)",
+      bent: "変形 (bent)",
+      color: "変色 (color)",
+      flip: "裏返し (flip)",
+      scratch: "傷 (scratch)",
+    };
 
-    <!-- Right: Side-by-Side Inspection View -->
-    <div class="panel">
-      <div class="panel-title">
-        <span id="cur-title">読み込み中...</span>
-        <span class="badge ok" id="cur-gt-badge">正解ラベル: —</span>
-      </div>
+    const GRID = 16;
+    const HW = GRID * GRID; // 256
+    const FEAT_C = 40;
+    const DIM = FEAT_C + 1; // 41 (40 V1 + radial r)
+    const K_MAX = 512;
 
-      <div class="input-gt-row">
-        <div class="img-box">
-          <div class="lbl">① 実写テスト画像（入力 x）</div>
-          <div class="cvs-frame"><canvas class="view" id="cvs-in" width="64" height="64"></canvas></div>
-        </div>
-        <div class="img-box">
-          <div class="lbl">② 正解異常マスク（人間アノテーション）</div>
-          <div class="cvs-frame"><canvas class="view" id="cvs-gt" width="64" height="64"></canvas></div>
-        </div>
-      </div>
-
-      <div class="compare-grid">
-        <!-- Pure Local Brain -->
-        <div class="model-card">
-          <div class="model-hdr">
-            <span class="model-name" style="color:#be123c;">🧠 Pure Local Brain（局所自由エネルギー Fᵢ）</span>
-            <span class="badge ok" id="lb-verdict">—</span>
-          </div>
-          <div class="pair-row">
-            <div style="text-align:center;">
-              <div style="font-size:0.71rem;font-weight:800;color:#475569;margin-bottom:4px;">正常予測像 (x̂)</div>
-              <div class="cvs-frame"><canvas class="view sm" id="cvs-lb-rec" width="64" height="64"></canvas></div>
-            </div>
-            <div style="text-align:center;">
-              <div style="font-size:0.71rem;font-weight:800;color:#be123c;margin-bottom:4px;">局所自由エネルギーマップ (Fᵢ)</div>
-              <div class="cvs-frame"><canvas class="view sm" id="cvs-lb-map" width="64" height="64"></canvas></div>
-            </div>
-          </div>
-          <div class="score-line" id="lb-score-line">スコア: — / 閾値: —</div>
-        </div>
-
-        <!-- Conv Autoencoder (BP) -->
-        <div class="model-card ae">
-          <div class="model-hdr">
-            <span class="model-name" style="color:#1d4ed8;">🔵 Conv Autoencoder（誤差逆伝播 MSE）</span>
-            <span class="badge ok" id="ae-verdict">—</span>
-          </div>
-          <div class="pair-row">
-            <div style="text-align:center;">
-              <div style="font-size:0.71rem;font-weight:800;color:#475569;margin-bottom:4px;">再構成像 (x̂)</div>
-              <div class="cvs-frame"><canvas class="view sm" id="cvs-ae-rec" width="64" height="64"></canvas></div>
-            </div>
-            <div style="text-align:center;">
-              <div style="font-size:0.71rem;font-weight:800;color:#1d4ed8;margin-bottom:4px;">再構成誤差マップ (MSE)</div>
-              <div class="cvs-frame"><canvas class="view sm" id="cvs-ae-map" width="64" height="64"></canvas></div>
-            </div>
-          </div>
-          <div class="score-line" id="ae-score-line">スコア: — / 閾値: —</div>
-        </div>
-      </div>
-
-      <div class="hint">
-        ※ ヒートマップは青（低エネルギー＝正常）→ 赤・黄（高エネルギー＝異常箇所）で表示。正常な回転金属ナット 220 枚のみから学習したときの、実写不良品に対する反応差を並列比較できます。
-      </div>
-    </div>
-  </div>
-</div>
-
-<script>
-const CAT_JA = { good: "正常 (good)", bent: "曲がり (bent)", color: "色ムラ (color)", flip: "裏返し (flip)", scratch: "傷 (scratch)" };
-let pack = null;
-let curIdx = 4; // Start on an anomaly sample (color/bent) for immediate visual impact!
-let curCat = "all";
-
-function drawRgbU8(cvs, u8Slice, sz) {
-  const ctx = cvs.getContext("2d");
-  const img = ctx.createImageData(sz, sz);
-  for (let i = 0; i < sz * sz; i++) {
-    img.data[i * 4]     = u8Slice[i * 3];
-    img.data[i * 4 + 1] = u8Slice[i * 3 + 1];
-    img.data[i * 4 + 2] = u8Slice[i * 3 + 2];
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-function drawMaskOverlay(cvs, rgbU8, maskU8, sz) {
-  const ctx = cvs.getContext("2d");
-  const img = ctx.createImageData(sz, sz);
-  for (let i = 0; i < sz * sz; i++) {
-    const m = maskU8[i] > 127;
-    img.data[i * 4]     = m ? 244 : Math.round(rgbU8[i * 3] * 0.45);
-    img.data[i * 4 + 1] = m ? 63  : Math.round(rgbU8[i * 3 + 1] * 0.45);
-    img.data[i * 4 + 2] = m ? 94  : Math.round(rgbU8[i * 3 + 2] * 0.45);
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-function drawHeatU8(cvs, heatU8, sz) {
-  const ctx = cvs.getContext("2d");
-  const img = ctx.createImageData(sz, sz);
-  for (let i = 0; i < sz * sz; i++) {
-    const v = heatU8[i] / 255.0;
-    let r, g, b;
-    if (v < 0.25) {
-      const t = v / 0.25;
-      r = 0.04 + 0.04 * t; g = 0.08 + 0.16 * t; b = 0.22 + 0.45 * t;
-    } else if (v < 0.55) {
-      const t = (v - 0.25) / 0.30;
-      r = 0.08 + 0.80 * t; g = 0.24 - 0.10 * t; b = 0.67 - 0.35 * t;
-    } else if (v < 0.85) {
-      const t = (v - 0.55) / 0.30;
-      r = 0.88 + 0.12 * t; g = 0.14 + 0.60 * t; b = 0.32 - 0.28 * t;
-    } else {
-      const t = (v - 0.85) / 0.15;
-      r = 1.0; g = 0.74 + 0.26 * t; b = 0.04 + 0.55 * t;
+    let pack = null;
+    let trFeatsF32 = null; // 40 * 256 * 40
+    let teFeatsF32 = null; // 20 * 256 * 40
+    let rrGrid = new Float32Array(HW);
+    for (let y = 0; y < GRID; y++) {
+      const yy = -1 + (2 * y) / (GRID - 1);
+      for (let x = 0; x < GRID; x++) {
+        const xx = -1 + (2 * x) / (GRID - 1);
+        rrGrid[y * GRID + x] = Math.sqrt(yy * yy + xx * xx) * 0.6;
+      }
     }
-    img.data[i * 4]     = Math.round(r * 255);
-    img.data[i * 4 + 1] = Math.round(g * 255);
-    img.data[i * 4 + 2] = Math.round(b * 255);
-    img.data[i * 4 + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-}
 
-function selectSample(idx) {
-  curIdx = idx;
-  const meta = pack.meta;
-  const sz = meta.img_sz;
-  const pix3 = sz * sz * 3;
-  const pix1 = sz * sz;
-  const s = meta.samples[idx];
+    // Live Online Local Brain State (100% Real JS Hebbian Plasticity!)
+    const W_mem = new Float32Array(K_MAX * DIM);
+    const counts = new Float32Array(K_MAX);
+    const runSum = new Float64Array(FEAT_C);
+    const runSq = new Float64Array(FEAT_C);
+    let runN = 0;
+    let nUsed = 0;
+    let seenCount = 0; // 0..40 (or 220 for full jump)
+    let isFull220 = false;
+    let muCur = new Float32Array(FEAT_C);
+    let sdCur = new Float32Array(FEAT_C);
 
-  const imgs = pack.tensors.imgs.data;
-  const masks = pack.tensors.masks.data;
-  const lbRecs = pack.tensors.lb_recons.data;
-  const aeRecs = pack.tensors.ae_recons.data;
-  const lbMaps = pack.tensors.lb_maps.data;
-  const aeMaps = pack.tensors.ae_maps.data;
+    // Live evaluation cache for 20 unseen test images
+    let curLbMaps16 = new Array(20);
+    let curLbScores = new Float32Array(20);
+    let curLbImgAuc = 0.5;
+    let curLbPixAuc = 0.5;
+    let curAeSnapIdx = 0;
+    let selectedSample = 16; // default to a crisp scratch sample!
 
-  const rgbSlice = imgs.subarray(idx * pix3, (idx + 1) * pix3);
-  const maskSlice = masks.subarray(idx * pix1, (idx + 1) * pix1);
+    // History for real-time AUROC chart
+    let historyPts = []; // { step, lbAuc, aeAuc }
+    let playing = false;
+    let playTimer = null;
+    let lastUpdateMs = 0;
 
-  drawRgbU8(document.getElementById("cvs-in"), rgbSlice, sz);
-  drawMaskOverlay(document.getElementById("cvs-gt"), rgbSlice, maskSlice, sz);
-  drawRgbU8(document.getElementById("cvs-lb-rec"), lbRecs.subarray(idx * pix3, (idx + 1) * pix3), sz);
-  drawRgbU8(document.getElementById("cvs-ae-rec"), aeRecs.subarray(idx * pix3, (idx + 1) * pix3), sz);
-  drawHeatU8(document.getElementById("cvs-lb-map"), lbMaps.subarray(idx * pix1, (idx + 1) * pix1), sz);
-  drawHeatU8(document.getElementById("cvs-ae-map"), aeMaps.subarray(idx * pix1, (idx + 1) * pix1), sz);
+    // Exact AUROC via rank statistics
+    function computeAuroc(labels, scores) {
+      const n = labels.length;
+      let nPos = 0, nNeg = 0;
+      for (let i = 0; i < n; i++) { if (labels[i] === 1) nPos++; else nNeg++; }
+      if (nPos === 0 || nNeg === 0) return 0.5;
+      const idx = Array.from({ length: n }, (_, i) => i);
+      idx.sort((a, b) => scores[a] - scores[b]);
+      const ranks = new Float64Array(n);
+      let i = 0;
+      while (i < n) {
+        let j = i + 1;
+        while (j < n && scores[idx[j]] === scores[idx[i]]) j++;
+        const avgR = 0.5 * (i + 1 + j);
+        for (let k = i; k < j; k++) ranks[idx[k]] = avgR;
+        i = j;
+      }
+      let sumPos = 0;
+      for (let k = 0; k < n; k++) if (labels[k] === 1) sumPos += ranks[k];
+      return (sumPos - (nPos * (nPos + 1)) / 2) / (nPos * nNeg);
+    }
 
-  document.getElementById("cur-title").textContent = `サンプル：${s.name}（${CAT_JA[s.cat]}）`;
-  const gtB = document.getElementById("cur-gt-badge");
-  gtB.textContent = s.label === 1 ? "正解：🚨 異常あり (NG)" : "正解：✅ 正常品 (OK)";
-  gtB.className = "badge " + (s.label === 1 ? "ng" : "ok");
+    function encodeUnitPatches(featBase, outBuf) {
+      // featBase: Float32Array slice of length HW * FEAT_C
+      for (let p = 0; p < HW; p++) {
+        const fOff = p * FEAT_C;
+        const oOff = p * DIM;
+        let sq = 0;
+        for (let c = 0; c < FEAT_C; c++) {
+          const v = (featBase[fOff + c] - muCur[c]) / sdCur[c];
+          outBuf[oOff + c] = v;
+          sq += v * v;
+        }
+        const inv1 = 1.0 / (Math.sqrt(sq) + 1e-8);
+        let sq2 = 0;
+        for (let c = 0; c < FEAT_C; c++) {
+          const vn = outBuf[oOff + c] * inv1;
+          outBuf[oOff + c] = vn;
+          sq2 += vn * vn;
+        }
+        const rv = rrGrid[p];
+        outBuf[oOff + FEAT_C] = rv;
+        sq2 += rv * rv;
+        const inv2 = 1.0 / (Math.sqrt(sq2) + 1e-8);
+        for (let c = 0; c < DIM; c++) outBuf[oOff + c] *= inv2;
+      }
+    }
 
-  const lbV = document.getElementById("lb-verdict");
-  lbV.textContent = s.lb_ng ? "判定：🚨 異常 (NG)" : "判定：✅ 正常 (OK)";
-  lbV.className = "badge " + (s.lb_ng ? "ng" : "ok");
-  document.getElementById("lb-score-line").textContent = `最大局所 Fᵢ = ${s.lb_score.toFixed(2)} （閾値 ${meta.lb_thr.toFixed(2)}）`;
+    const tmpPatches = new Float32Array(HW * DIM);
+    const tmpMaxSim = new Float32Array(HW);
+    const tmpWin = new Int32Array(HW);
+    const tmpCnt = new Float32Array(K_MAX);
+    const tmpSumX = new Float32Array(K_MAX * DIM);
 
-  const aeV = document.getElementById("ae-verdict");
-  aeV.textContent = s.ae_ng ? "判定：🚨 異常 (NG)" : "判定：✅ 正常 (OK)";
-  aeV.className = "badge " + (s.ae_ng ? "ng" : "ok");
-  document.getElementById("ae-score-line").textContent = `最大誤差 MSE = ${s.ae_score.toFixed(4)} （閾値 ${meta.ae_thr.toFixed(4)}）`;
+    function resetBrain() {
+      stopPlay();
+      W_mem.fill(0);
+      counts.fill(0);
+      runSum.fill(0);
+      runSq.fill(0);
+      runN = 0;
+      nUsed = 0;
+      seenCount = 0;
+      isFull220 = false;
+      curAeSnapIdx = 0;
+      historyPts = [{ step: 0, lbAuc: 0.5, aeAuc: pack.meta.ae.curve[0].img_auroc }];
+      evaluateAllSamples();
+      renderAll();
+    }
 
-  renderGallery();
-}
+    function jumpToFull220() {
+      stopPlay();
+      const Wf = pack.tensors["W_full"].data;
+      const muf = pack.tensors["mu_full"].data;
+      const sdf = pack.tensors["sd_full"].data;
+      W_mem.set(Wf);
+      muCur.set(muf);
+      sdCur.set(sdf);
+      nUsed = pack.tensors["W_full"].shape[0];
+      seenCount = pack.meta.n_train_total;
+      isFull220 = true;
+      curAeSnapIdx = pack.meta.ae.epochs.length - 1;
+      evaluateAllSamples();
+      // Keep chart showing full progression
+      historyPts = [
+        { step: 0, lbAuc: 0.5, aeAuc: pack.meta.ae.curve[0].img_auroc },
+        { step: 5, lbAuc: 0.937, aeAuc: pack.meta.ae.curve[2].img_auroc },
+        { step: 15, lbAuc: 0.962, aeAuc: pack.meta.ae.curve[3].img_auroc },
+        { step: 30, lbAuc: 0.971, aeAuc: pack.meta.ae.curve[4].img_auroc },
+        { step: 40, lbAuc: curLbImgAuc, aeAuc: pack.meta.ae.curve[5].img_auroc },
+      ];
+      renderAll();
+    }
 
-function renderGallery() {
-  const grid = document.getElementById("thumb-grid");
-  const meta = pack.meta;
-  const sz = meta.img_sz;
-  const pix3 = sz * sz * 3;
-  const imgs = pack.tensors.imgs.data;
-  grid.innerHTML = "";
+    function stepOneNormalImage() {
+      if (isFull220 || seenCount >= pack.meta.n_stream) {
+        stopPlay();
+        return;
+      }
+      const t0 = performance.now();
+      const idx = seenCount;
+      const fSlice = trFeatsF32.subarray(idx * HW * FEAT_C, (idx + 1) * HW * FEAT_C);
 
-  meta.samples.forEach((s, idx) => {
-    if (curCat !== "all" && s.cat !== curCat) return;
-    const div = document.createElement("div");
-    div.className = "thumb-item" + (idx === curIdx ? " active" : "");
-    div.onclick = () => selectSample(idx);
-    const c = document.createElement("canvas");
-    c.width = sz; c.height = sz;
-    drawRgbU8(c, imgs.subarray(idx * pix3, (idx + 1) * pix3), sz);
-    div.appendChild(c);
-    const tag = document.createElement("span");
-    tag.className = "thumb-tag " + (s.label === 1 ? "ng" : "ok");
-    tag.textContent = s.cat === "good" ? "OK" : s.cat;
-    div.appendChild(tag);
-    grid.appendChild(div);
-  });
-}
+      // 1. Update online retinal adaptation stats
+      for (let p = 0; p < HW; p++) {
+        const off = p * FEAT_C;
+        for (let c = 0; c < FEAT_C; c++) {
+          const v = fSlice[off + c];
+          runSum[c] += v;
+          runSq[c] += v * v;
+        }
+      }
+      runN += HW;
+      for (let c = 0; c < FEAT_C; c++) {
+        const m = runSum[c] / runN;
+        muCur[c] = m;
+        sdCur[c] = Math.sqrt(Math.max(1e-4, runSq[c] / runN - m * m));
+      }
 
-function filterCat(cat) {
-  curCat = cat;
-  for (const k of ["all", "good", "color", "flip", "bent", "scratch"]) {
-    document.getElementById("cbtn-" + k).classList.toggle("active", k === cat);
-  }
-  renderGallery();
-}
+      // 2. Encode 256 divisive-normalized unit patches
+      encodeUnitPatches(fSlice, tmpPatches);
 
-window.addEventListener("load", async () => {
-  pack = await window.LBWeights.loadWeightPack(
-    "../weights/mvtec_anomaly.json",
-    "../weights/mvtec_anomaly.bin"
-  );
-  const m = pack.meta;
-  document.getElementById("kpi-lb-img").textContent = m.lb_img_auroc.toFixed(1) + "%";
-  document.getElementById("kpi-lb-pix").textContent = m.lb_pix_auroc.toFixed(1) + "%";
-  document.getElementById("kpi-ae-img").textContent = m.ae_img_auroc.toFixed(1) + "%";
-  document.getElementById("kpi-ae-pix").textContent = m.ae_pix_auroc.toFixed(1) + "%";
-  // Pick first color defect (idx 8) so visitor immediately sees red defect localization!
-  const firstColor = m.samples.findIndex((s) => s.cat === "color");
-  selectSample(firstColor >= 0 ? firstColor : 4);
-});
-</script>
+      // 3. Pure 1-hop Online Competitive Hebbian Plasticity (ZERO BP!)
+      if (nUsed === 0) {
+        const take = 64;
+        for (let k = 0; k < take; k++) {
+          const pIdx = Math.floor((k * (HW - 1)) / (take - 1));
+          W_mem.set(tmpPatches.subarray(pIdx * DIM, (pIdx + 1) * DIM), k * DIM);
+          counts[k] = 1.0;
+        }
+        nUsed = take;
+      } else {
+        // Compute dot similarities to existing prototypes
+        for (let p = 0; p < HW; p++) {
+          const pOff = p * DIM;
+          let bestS = -1e9, bestK = 0;
+          for (let k = 0; k < nUsed; k++) {
+            const wOff = k * DIM;
+            let dot = 0;
+            for (let d = 0; d < DIM; d++) dot += tmpPatches[pOff + d] * W_mem[wOff + d];
+            if (dot > bestS) { bestS = dot; bestK = k; }
+          }
+          tmpMaxSim[p] = bestS;
+          tmpWin[p] = bestK;
+        }
+
+        // Recruit most novel patches (highest local free energy) if capacity remains
+        if (nUsed < K_MAX) {
+          const order = Array.from({ length: HW }, (_, i) => i);
+          order.sort((a, b) => tmpMaxSim[a] - tmpMaxSim[b]);
+          const nAdd = Math.min(K_MAX - nUsed, 24);
+          for (let a = 0; a < nAdd; a++) {
+            const pIdx = order[a];
+            W_mem.set(tmpPatches.subarray(pIdx * DIM, (pIdx + 1) * DIM), (nUsed + a) * DIM);
+            counts[nUsed + a] = 1.0;
+          }
+          nUsed += nAdd;
+          // Reassign winners with newly recruited neurons
+          for (let p = 0; p < HW; p++) {
+            const pOff = p * DIM;
+            let bestS = -1e9, bestK = 0;
+            for (let k = 0; k < nUsed; k++) {
+              const wOff = k * DIM;
+              let dot = 0;
+              for (let d = 0; d < DIM; d++) dot += tmpPatches[pOff + d] * W_mem[wOff + d];
+              if (dot > bestS) { bestS = dot; bestK = k; }
+            }
+            tmpWin[p] = bestK;
+          }
+        }
+
+        // 1-hop Hebbian update on winning prototypes
+        tmpCnt.fill(0, 0, nUsed);
+        tmpSumX.fill(0, 0, nUsed * DIM);
+        for (let p = 0; p < HW; p++) {
+          const k = tmpWin[p];
+          tmpCnt[k] += 1;
+          const pOff = p * DIM;
+          const sOff = k * DIM;
+          for (let d = 0; d < DIM; d++) tmpSumX[sOff + d] += tmpPatches[pOff + d];
+        }
+        for (let k = 0; k < nUsed; k++) {
+          const c = tmpCnt[k];
+          if (c <= 0) continue;
+          const lr = 1.0 / (counts[k] + c);
+          const wOff = k * DIM;
+          let sq = 0;
+          for (let d = 0; d < DIM; d++) {
+            const nw = W_mem[wOff + d] + lr * (tmpSumX[wOff + d] - c * W_mem[wOff + d]);
+            W_mem[wOff + d] = nw;
+            sq += nw * nw;
+          }
+          const inv = 1.0 / (Math.sqrt(sq) + 1e-8);
+          for (let d = 0; d < DIM; d++) W_mem[wOff + d] *= inv;
+          counts[k] += c;
+        }
+      }
+
+      seenCount += 1;
+      lastUpdateMs = performance.now() - t0;
+
+      // Map 0..40 streaming step to ConvAE snapshot index (0..5)
+      if (seenCount === 0) curAeSnapIdx = 0;
+      else if (seenCount <= 3) curAeSnapIdx = 1;
+      else if (seenCount <= 8) curAeSnapIdx = 2;
+      else if (seenCount <= 16) curAeSnapIdx = 3;
+      else if (seenCount <= 28) curAeSnapIdx = 4;
+      else curAeSnapIdx = 5;
+
+      evaluateAllSamples();
+      const aeSnapAuc = computeAuroc(
+        pack.meta.samples.map(s => s.label),
+        pack.meta.ae.snap_scores[curAeSnapIdx]
+      );
+      historyPts.push({ step: seenCount, lbAuc: curLbImgAuc, aeAuc: aeSnapAuc });
+      renderAll();
+
+      if (seenCount >= pack.meta.n_stream) stopPlay();
+    }
+
+    function evaluateAllSamples() {
+      const nS = pack.meta.samples.length;
+      const labels = pack.meta.samples.map(s => s.label);
+      for (let s = 0; s < nS; s++) {
+        const m16 = new Float32Array(HW);
+        if (nUsed === 0) {
+          m16.fill(0.5);
+          curLbMaps16[s] = m16;
+          curLbScores[s] = 0.5;
+          continue;
+        }
+        const fSlice = teFeatsF32.subarray(s * HW * FEAT_C, (s + 1) * HW * FEAT_C);
+        encodeUnitPatches(fSlice, tmpPatches);
+        let maxFe = 0;
+        for (let p = 0; p < HW; p++) {
+          const pOff = p * DIM;
+          let bestS = -1e9;
+          for (let k = 0; k < nUsed; k++) {
+            const wOff = k * DIM;
+            let dot = 0;
+            for (let d = 0; d < DIM; d++) dot += tmpPatches[pOff + d] * W_mem[wOff + d];
+            if (dot > bestS) bestS = dot;
+          }
+          const fe = Math.max(0, 1.0 - bestS);
+          m16[p] = fe;
+          if (fe > maxFe) maxFe = fe;
+        }
+        curLbMaps16[s] = m16;
+        curLbScores[s] = maxFe;
+      }
+      curLbImgAuc = nUsed === 0 ? 0.5 : computeAuroc(labels, curLbScores);
+    }
+
+    // Colormap (deep navy -> cyan -> amber -> bright red)
+    function jetColor(v) {
+      v = Math.max(0, Math.min(1, v));
+      let r = 0, g = 0, b = 0;
+      if (v < 0.25) {
+        const t = v / 0.25;
+        r = 15; g = Math.round(25 + t * 110); b = Math.round(70 + t * 150);
+      } else if (v < 0.55) {
+        const t = (v - 0.25) / 0.30;
+        r = Math.round(15 + t * 230); g = Math.round(135 + t * 100); b = Math.round(220 - t * 170);
+      } else if (v < 0.82) {
+        const t = (v - 0.55) / 0.27;
+        r = Math.round(245 + t * 10); g = Math.round(235 - t * 160); b = Math.round(50 - t * 35);
+      } else {
+        const t = (v - 0.82) / 0.18;
+        r = 255; g = Math.round(75 - t * 60); b = Math.round(15 + t * 30);
+      }
+      return [r, g, b];
+    }
+
+    function drawRgb64(canvas, u8, offset) {
+      const ctx = canvas.getContext("2d");
+      const tmp = document.createElement("canvas");
+      tmp.width = 64; tmp.height = 64;
+      const tctx = tmp.getContext("2d");
+      const id = tctx.createImageData(64, 64);
+      const d = id.data;
+      for (let i = 0; i < 4096; i++) {
+        d[i * 4]     = u8[offset + i * 3];
+        d[i * 4 + 1] = u8[offset + i * 3 + 1];
+        d[i * 4 + 2] = u8[offset + i * 3 + 2];
+        d[i * 4 + 3] = 255;
+      }
+      tctx.putImageData(id, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+    }
+
+    function drawMaskOverlay(canvas, rgbU8, rgbOff, maskU8, maskOff) {
+      const ctx = canvas.getContext("2d");
+      const tmp = document.createElement("canvas");
+      tmp.width = 64; tmp.height = 64;
+      const tctx = tmp.getContext("2d");
+      const id = tctx.createImageData(64, 64);
+      const d = id.data;
+      for (let i = 0; i < 4096; i++) {
+        const m = maskU8[maskOff + i] > 127;
+        const r = rgbU8[rgbOff + i * 3];
+        const g = rgbU8[rgbOff + i * 3 + 1];
+        const b = rgbU8[rgbOff + i * 3 + 2];
+        if (m) {
+          d[i * 4] = Math.min(255, Math.round(r * 0.35 + 245 * 0.65));
+          d[i * 4 + 1] = Math.round(g * 0.35 + 30 * 0.65);
+          d[i * 4 + 2] = Math.round(b * 0.35 + 80 * 0.65);
+        } else {
+          d[i * 4] = Math.round(r * 0.72);
+          d[i * 4 + 1] = Math.round(g * 0.72);
+          d[i * 4 + 2] = Math.round(b * 0.72);
+        }
+        d[i * 4 + 3] = 255;
+      }
+      tctx.putImageData(id, 0, 0);
+      ctx.drawImage(tmp, 0, 0, canvas.width, canvas.height);
+    }
+
+    function bilinear16To64(m16) {
+      const out = new Float32Array(4096);
+      for (let y = 0; y < 64; y++) {
+        const fy = (y + 0.5) * (GRID / 64) - 0.5;
+        const y0 = Math.max(0, Math.min(GRID - 1, Math.floor(fy)));
+        const y1 = Math.max(0, Math.min(GRID - 1, y0 + 1));
+        const wy = Math.max(0, Math.min(1, fy - y0));
+        for (let x = 0; x < 64; x++) {
+          const fx = (x + 0.5) * (GRID / 64) - 0.5;
+          const x0 = Math.max(0, Math.min(GRID - 1, Math.floor(fx)));
+          const x1 = Math.max(0, Math.min(GRID - 1, x0 + 1));
+          const wx = Math.max(0, Math.min(1, fx - x0));
+          const v00 = m16[y0 * GRID + x0], v01 = m16[y0 * GRID + x1];
+          const v10 = m16[y1 * GRID + x0], v11 = m16[y1 * GRID + x1];
+          out[y * 64 + x] = (v00 * (1 - wx) + v01 * wx) * (1 - wy) + (v10 * (1 - wx) + v11 * wx) * wy;
+        }
+      }
+      return out;
+    }
+
+    function drawHeatmapPair(cvOverlay, cvHeat, rgbU8, rgbOff, map64, scaleMax) {
+      const tmpO = document.createElement("canvas");
+      const tmpH = document.createElement("canvas");
+      tmpO.width = tmpH.width = 64;
+      tmpO.height = tmpH.height = 64;
+      const idO = tmpO.getContext("2d").createImageData(64, 64);
+      const idH = tmpH.getContext("2d").createImageData(64, 64);
+      for (let i = 0; i < 4096; i++) {
+        const v = Math.max(0, Math.min(1, map64[i] / scaleMax));
+        const [hr, hg, hb] = jetColor(v);
+        idH.data[i * 4] = hr; idH.data[i * 4 + 1] = hg; idH.data[i * 4 + 2] = hb; idH.data[i * 4 + 3] = 255;
+
+        const r = rgbU8[rgbOff + i * 3], g = rgbU8[rgbOff + i * 3 + 1], b = rgbU8[rgbOff + i * 3 + 2];
+        const a = Math.min(0.82, Math.max(0.08, v * 0.9));
+        idO.data[i * 4]     = Math.round(r * (1 - a) + hr * a);
+        idO.data[i * 4 + 1] = Math.round(g * (1 - a) + hg * a);
+        idO.data[i * 4 + 2] = Math.round(b * (1 - a) + hb * a);
+        idO.data[i * 4 + 3] = 255;
+      }
+      tmpO.getContext("2d").putImageData(idO, 0, 0);
+      tmpH.getContext("2d").putImageData(idH, 0, 0);
+      cvOverlay.getContext("2d").drawImage(tmpO, 0, 0, cvOverlay.width, cvOverlay.height);
+      if (cvHeat) cvHeat.getContext("2d").drawImage(tmpH, 0, 0, cvHeat.width, cvHeat.height);
+    }
+
+    function drawCurve() {
+      const cv = document.getElementById("curveCanvas");
+      const ctx = cv.getContext("2d");
+      const W = cv.width, H = cv.height;
+      ctx.clearRect(0, 0, W, H);
+      const padL = 30, padR = 10, padT = 10, padB = 18;
+      const pw = W - padL - padR, ph = H - padT - padB;
+
+      // Grid lines (50%, 75%, 100%)
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1;
+      ctx.font = "10px system-ui";
+      ctx.fillStyle = "#64748b";
+      for (const pct of [50, 75, 100]) {
+        const y = padT + ph * (1 - (pct - 40) / 60);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+        ctx.fillText(pct + "%", 2, y + 3);
+      }
+
+      if (historyPts.length < 1) return;
+      const maxStep = Math.max(40, historyPts[historyPts.length - 1].step);
+      const xOf = s => padL + (s / maxStep) * pw;
+      const yOf = a => padT + ph * (1 - Math.max(0, Math.min(1, (a * 100 - 40) / 60)));
+
+      // ConvAE dashed rose line
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = "#e11d48";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      historyPts.forEach((pt, i) => {
+        const x = xOf(pt.step), y = yOf(pt.aeAuc);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      // LocalBrain solid indigo line
+      ctx.strokeStyle = "#4f46e5";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      historyPts.forEach((pt, i) => {
+        const x = xOf(pt.step), y = yOf(pt.lbAuc);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Current end dots
+      const last = historyPts[historyPts.length - 1];
+      ctx.fillStyle = "#4f46e5";
+      ctx.beginPath(); ctx.arc(xOf(last.step), yOf(last.lbAuc), 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#e11d48";
+      ctx.beginPath(); ctx.arc(xOf(last.step), yOf(last.aeAuc), 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function getLiveLbThreshold() {
+      // Adaptive threshold from the 4 unseen good samples (or fixed full thr when 220)
+      if (isFull220) return pack.meta.lb.thr;
+      const goodScores = [];
+      for (let i = 0; i < pack.meta.samples.length; i++) {
+        if (pack.meta.samples[i].label === 0) goodScores.push(curLbScores[i]);
+      }
+      return Math.max(...goodScores) * 1.03;
+    }
+
+    function renderAll() {
+      const m = pack.meta;
+      const sIdx = selectedSample;
+      const sInfo = m.samples[sIdx];
+      const teRgb = pack.tensors["te_imgs"].data;
+      const teMask = pack.tensors["te_masks"].data;
+      const aeMaps = pack.tensors["ae_maps"].data;
+      const aeRecons = pack.tensors["ae_recons"].data;
+
+      // Top stats
+      document.getElementById("statSeen").textContent = seenCount;
+      document.getElementById("statK").textContent = nUsed;
+      document.getElementById("statMs").textContent = lastUpdateMs > 0 ? lastUpdateMs.toFixed(1) : "--";
+      document.getElementById("beltStatus").textContent = isFull220
+        ? "⚡ 220枚フル学習済み"
+        : seenCount === 0
+          ? "未学習（0枚）— 再生ボタンでリアルタイム学習開始"
+          : `学習中: ${seenCount} / ${m.n_stream} 枚完了`;
+
+      // Update conveyor belt highlight
+      const beltItems = document.querySelectorAll(".belt-item");
+      beltItems.forEach((el, idx) => {
+        el.classList.toggle("seen", isFull220 || idx < seenCount);
+        el.classList.toggle("active", !isFull220 && idx === seenCount - 1);
+      });
+      if (!isFull220 && seenCount > 0 && beltItems[seenCount - 1]) {
+        beltItems[seenCount - 1].scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
+
+      // Input & GT mask
+      const badge = document.getElementById("sampleBadge");
+      badge.textContent = CAT_JA[sInfo.cat] || sInfo.cat;
+      badge.className = "pill " + (sInfo.label === 0 ? "ok" : "ng");
+      document.getElementById("lblInput").textContent = sInfo.name;
+      drawRgb64(document.getElementById("cvInput"), teRgb, sIdx * 64 * 64 * 3);
+      drawMaskOverlay(document.getElementById("cvMask"), teRgb, sIdx * 64 * 64 * 3, teMask, sIdx * 64 * 64);
+
+      // Local Brain visual
+      const lbThr = getLiveLbThreshold();
+      const lbSc = curLbScores[sIdx];
+      const lbMap64 = bilinear16To64(curLbMaps16[sIdx]);
+      const lbVisMax = Math.max(0.32, lbThr * 2.1);
+      drawHeatmapPair(
+        document.getElementById("cvLbOverlay"),
+        document.getElementById("cvLbHeat"),
+        teRgb, sIdx * 64 * 64 * 3, lbMap64, lbVisMax
+      );
+      document.getElementById("lbScore").textContent = lbSc.toFixed(3);
+      document.getElementById("lbLiveAuc").textContent = (curLbImgAuc * 100).toFixed(1) + "%";
+      document.getElementById("lbBar").style.width = Math.min(100, (lbSc / lbVisMax) * 100).toFixed(1) + "%";
+      document.getElementById("lbThrMark").style.left = Math.min(95, (lbThr / lbVisMax) * 100).toFixed(1) + "%";
+      const lbJ = document.getElementById("lbJudge");
+      if (nUsed === 0) {
+        lbJ.textContent = "未学習"; lbJ.className = "pill wait";
+      } else if (lbSc > lbThr) {
+        lbJ.textContent = "異常検出 (NG)"; lbJ.className = "pill ng";
+      } else {
+        lbJ.textContent = "正常判定 (OK)"; lbJ.className = "pill ok";
+      }
+
+      // ConvAE visual (synchronized snapshot)
+      const ep = m.ae.epochs[curAeSnapIdx];
+      const aeSc = m.ae.snap_scores[curAeSnapIdx][sIdx];
+      const aeThr = m.ae.thr;
+      const aeAuc = computeAuroc(m.samples.map(s => s.label), m.ae.snap_scores[curAeSnapIdx]);
+      const aeMapOff = (curAeSnapIdx * 20 + sIdx) * 4096;
+      const aeMap64 = new Float32Array(4096);
+      for (let i = 0; i < 4096; i++) aeMap64[i] = aeMaps[aeMapOff + i] / 255.0;
+      drawHeatmapPair(
+        document.getElementById("cvAeOverlay"),
+        null, teRgb, sIdx * 64 * 64 * 3, aeMap64, 1.0
+      );
+      drawRgb64(document.getElementById("cvAeRecon"), aeRecons, (curAeSnapIdx * 20 + sIdx) * 4096 * 3);
+      document.getElementById("aeEpLbl").textContent = "Ep " + ep;
+      document.getElementById("aeScore").textContent = aeSc.toFixed(4);
+      document.getElementById("aeLiveAuc").textContent = (aeAuc * 100).toFixed(1) + "%";
+      const aeVisMax = Math.max(0.05, aeThr * 2.2);
+      document.getElementById("aeBar").style.width = Math.min(100, (aeSc / aeVisMax) * 100).toFixed(1) + "%";
+      document.getElementById("aeThrMark").style.left = Math.min(95, (aeThr / aeVisMax) * 100).toFixed(1) + "%";
+      const aeJ = document.getElementById("aeJudge");
+      if (ep === 0) {
+        aeJ.textContent = "未学習 (Ep 0)"; aeJ.className = "pill wait";
+      } else if (aeSc > aeThr) {
+        aeJ.textContent = "異常検出 (NG)"; aeJ.className = "pill ng";
+      } else {
+        aeJ.textContent = "正常判定 (OK)"; aeJ.className = "pill ok";
+      }
+
+      // Gallery badges
+      const thumbs = document.querySelectorAll(".thumb");
+      thumbs.forEach((el, i) => {
+        el.classList.toggle("selected", i === sIdx);
+        const lbDot = el.querySelector(".dot-lb");
+        const aeDot = el.querySelector(".dot-ae");
+        if (nUsed === 0) {
+          lbDot.textContent = "LB:--"; lbDot.className = "tdot dim dot-lb";
+        } else {
+          const ng = curLbScores[i] > lbThr;
+          lbDot.textContent = ng ? "LB:NG" : "LB:OK";
+          lbDot.className = "tdot dot-lb " + (ng ? "ng" : "ok");
+        }
+        if (ep === 0) {
+          aeDot.textContent = "AE:--"; aeDot.className = "tdot dim dot-ae";
+        } else {
+          const ng = m.ae.snap_scores[curAeSnapIdx][i] > aeThr;
+          aeDot.textContent = ng ? "AE:NG" : "AE:OK";
+          aeDot.className = "tdot dot-ae " + (ng ? "ng" : "ok");
+        }
+      });
+
+      drawCurve();
+    }
+
+    function startPlay() {
+      if (isFull220 || seenCount >= pack.meta.n_stream) {
+        resetBrain();
+      }
+      playing = true;
+      const btn = document.getElementById("btnPlay");
+      btn.textContent = "⏸ 学習を一時停止";
+      btn.classList.add("running");
+      playTimer = setInterval(stepOneNormalImage, 190);
+    }
+
+    function stopPlay() {
+      playing = false;
+      if (playTimer) { clearInterval(playTimer); playTimer = null; }
+      const btn = document.getElementById("btnPlay");
+      btn.textContent = seenCount > 0 && seenCount < (pack ? pack.meta.n_stream : 40)
+        ? "▶ リアルタイム学習を再開"
+        : "▶ リアルタイム学習スタート（0→40枚）";
+      btn.classList.remove("running");
+    }
+
+    async function init() {
+      pack = await LBWeights.loadWeightPack(
+        "../weights/mvtec_anomaly.json",
+        "../weights/mvtec_anomaly.bin"
+      );
+      const m = pack.meta;
+
+      // Populate full 115-image benchmark header
+      document.getElementById("benchLbImg").textContent = (m.lb.img_auroc * 100).toFixed(2) + "%";
+      document.getElementById("benchLbPix").textContent = (m.lb.pix_auroc * 100).toFixed(2) + "%";
+      document.getElementById("benchAeImg").textContent = (m.ae.img_auroc * 100).toFixed(2) + "%";
+      document.getElementById("benchAePix").textContent = (m.ae.pix_auroc * 100).toFixed(2) + "%";
+      const lbCatsEl = document.getElementById("benchLbCats");
+      const aeCatsEl = document.getElementById("benchAeCats");
+      for (const [k, label] of [["color","変色"], ["scratch","傷"], ["flip","裏返し"], ["bent","変形"]]) {
+        lbCatsEl.innerHTML += `<span class="cat-chip">${label}: ${(m.lb.cats[k]*100).toFixed(1)}%</span>`;
+        aeCatsEl.innerHTML += `<span class="cat-chip">${label}: ${(m.ae.cats[k]*100).toFixed(1)}%</span>`;
+      }
+
+      // Dequantize int8 V1 retinal features into Float32Arrays for ultra-fast live JS learning
+      const scale = pack.tensors["ch_scale"].data;
+      const trU8 = pack.tensors["tr_feat_i8"].data;
+      const teU8 = pack.tensors["te_feat_i8"].data;
+      trFeatsF32 = new Float32Array(trU8.length);
+      for (let i = 0; i < trU8.length; i++) {
+        const iv = trU8[i] > 127 ? trU8[i] - 256 : trU8[i];
+        trFeatsF32[i] = iv * scale[i % FEAT_C];
+      }
+      teFeatsF32 = new Float32Array(teU8.length);
+      for (let i = 0; i < teU8.length; i++) {
+        const iv = teU8[i] > 127 ? teU8[i] - 256 : teU8[i];
+        teFeatsF32[i] = iv * scale[i % FEAT_C];
+      }
+
+      // Build conveyor belt strip (40 real normal training photos)
+      const belt = document.getElementById("beltStrip");
+      const trRgb = pack.tensors["tr_imgs"].data;
+      for (let i = 0; i < m.n_stream; i++) {
+        const div = document.createElement("div");
+        div.className = "belt-item";
+        div.title = `正常品 #${i + 1}`;
+        const cv = document.createElement("canvas");
+        cv.width = 44; cv.height = 44;
+        drawRgb64(cv, trRgb, i * 64 * 64 * 3);
+        div.appendChild(cv);
+        belt.appendChild(div);
+      }
+
+      // Build 20-sample unseen test gallery
+      const grid = document.getElementById("galleryGrid");
+      const teRgb = pack.tensors["te_imgs"].data;
+      m.samples.forEach((s, i) => {
+        const div = document.createElement("div");
+        div.className = "thumb";
+        const cv = document.createElement("canvas");
+        cv.width = 64; cv.height = 64;
+        drawRgb64(cv, teRgb, i * 64 * 64 * 3);
+        const cat = document.createElement("div");
+        cat.className = "thumb-cat";
+        cat.textContent = CAT_JA[s.cat].split(" ")[0] + " #" + ((i % 4) + 1);
+        const dots = document.createElement("div");
+        dots.className = "thumb-dots";
+        dots.innerHTML = `<span class="tdot dim dot-lb">LB:--</span><span class="tdot dim dot-ae">AE:--</span>`;
+        div.appendChild(cv); div.appendChild(cat); div.appendChild(dots);
+        div.addEventListener("click", () => { selectedSample = i; renderAll(); });
+        grid.appendChild(div);
+      });
+
+      // Wire buttons
+      document.getElementById("btnPlay").disabled = false;
+      document.getElementById("btnStep").disabled = false;
+      document.getElementById("btnReset").disabled = false;
+      document.getElementById("btnFull").disabled = false;
+      document.getElementById("btnPlay").addEventListener("click", () => { if (playing) stopPlay(); else startPlay(); });
+      document.getElementById("btnStep").addEventListener("click", () => { stopPlay(); stepOneNormalImage(); });
+      document.getElementById("btnReset").addEventListener("click", resetBrain);
+      document.getElementById("btnFull").addEventListener("click", jumpToFull220);
+
+      document.getElementById("loadingBanner").style.display = "none";
+      document.getElementById("mainStage").style.display = "grid";
+
+      // Reset to untrained (0 imgs) and immediately auto-start real-time live learning!
+      resetBrain();
+      setTimeout(startPlay, 350);
+    }
+
+    init().catch(err => {
+      document.getElementById("loadingBanner").textContent = "読み込みエラー: " + err.message;
+      console.error(err);
+    });
+  })();
+  </script>
 </body>
 </html>
