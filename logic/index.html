@@ -178,6 +178,22 @@
     width: 100%; height: 118px; display: block; margin-top: 10px;
     background: #0f172a; border-radius: 12px; border: 2px solid #cbd5e1;
   }
+  details.howto {
+    max-width: 1240px; margin: 0 auto 12px;
+    background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
+    padding: 10px 16px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+  }
+  details.howto summary {
+    cursor: pointer; font-weight: 900; font-size: 0.85rem; color: #3730a3; list-style: none;
+  }
+  details.howto summary::-webkit-details-marker { display: none; }
+  .howto-steps {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;
+    font-size: 0.78rem; color: #334155; line-height: 1.5;
+  }
+  @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
+  .howto-step { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 10px; }
+  .howto-step b { color: #2563eb; }
 </style>
 </head>
 <body>
@@ -193,6 +209,15 @@
     <span class="badge">ZERO Weight Transport</span>
   </div>
 </div>
+
+<details class="howto" open>
+  <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+  <div class="howto-steps">
+    <div class="howto-step"><b>① ゲートを選ぶ（または目標出力を切替）</b><br>XOR / AND / OR などのプリセットを選ぶか、左パネルの目標出力ボタン（0/1）をクリックして任意の真理値表を作れます。</div>
+    <div class="howto-step"><b>② リアルタイムに学習させる</b><br>「▶ 連続学習」を押すと、BP ゼロの局所ヘブ則だけで重みが刻々と変化し、右の決定境界が自動で分離していきます。</div>
+    <div class="howto-step"><b>③ 結合のオン・オフで実験</b><br>上部の「逆向き結合 (B2)」や「横結合 (W_lat)」のチェックを外すと、双方向結合が XOR 学習にどう効いているか体感できます。</div>
+  </div>
+</details>
 
 <div class="controls-bar">
   <button id="btnPlay" class="btn primary" onclick="togglePlay()">▶ 連続学習</button>

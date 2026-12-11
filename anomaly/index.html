@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>工場 異常検知（実写 MVTec AD・リアルタイム局所学習）</title>
+  <title>異常検知（実写 MVTec AD・リアルタイム局所学習）</title>
   <style>
     :root {
       --bg1: #f8fafc;
@@ -193,6 +193,24 @@
     .loading-banner {
       text-align: center; padding: 26px; font-weight: 700; color: var(--indigo);
     }
+    details.howto {
+      background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
+      padding: 10px 16px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+    }
+    details.howto summary {
+      cursor: pointer; font-weight: 800; font-size: 0.88rem; color: #3730a3; list-style: none;
+      display: flex; align-items: center; gap: 6px;
+    }
+    details.howto summary::-webkit-details-marker { display: none; }
+    .howto-steps {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 9px;
+      font-size: 0.8rem; color: #334155; line-height: 1.5;
+    }
+    @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
+    .howto-step {
+      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 11px;
+    }
+    .howto-step b { color: #4f46e5; }
   </style>
 </head>
 <body>
@@ -201,7 +219,7 @@
     <div class="card">
       <div class="header-row">
         <div>
-          <h1>🔍 工場 異常検知：実写 MVTec AD × リアルタイム局所学習</h1>
+          <h1>🔍 異常検知（実写 MVTec AD・リアルタイム局所学習）</h1>
           <p class="sub">
             世界標準の工場検査データセット <strong>MVTec AD（<code>metal_nut</code>：金属ナットの実写写真）</strong> を使用。
             <strong>正常品のみ</strong>を 1 枚ずつ見せるだけで、<strong>誤差逆伝搬（BP）なし・事前学習なし</strong> の本モデルがブラウザ上でリアルタイムに局所学習し、傷・変色・変形・裏返しを自由エネルギーの高さとして瞬時に炙り出します。
@@ -235,6 +253,16 @@
         </div>
       </div>
     </div>
+
+    <!-- How-to-Play Guide -->
+    <details class="howto" open>
+      <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+      <div class="howto-steps">
+        <div class="howto-step"><b>① リアルタイム学習を開始</b><br>「▶ リアルタイム学習スタート」または「＋1枚 正常品を学習」を押すと、正常品だけを 1 枚ずつ局所学習します。</div>
+        <div class="howto-step"><b>② 自由エネルギーの変化を観察</b><br>5〜10 枚ほど学習すると正常部位が青く落ち着き、傷・変色・変形などの異常箇所だけが赤く浮かび上がります。</div>
+        <div class="howto-step"><b>③ 未見テスト画像で比較</b><br>下のギャラリー（20 枚）をクリックして異常の種類を切り替え、右の既存モデル（ConvAE）と精度・反応を比べてみてください。</div>
+      </div>
+    </details>
 
     <!-- 2. Real-time Online Learning Controls & Live Conveyor Belt -->
     <div class="card">

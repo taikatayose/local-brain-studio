@@ -146,6 +146,21 @@
     background: #ffffff; border: 1px solid #cbd5e1; color: #475569; font-weight: 700;
   }
   .mini-pred b { color: #0f172a; }
+  details.howto {
+    background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
+    padding: 10px 16px; margin-bottom: 12px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+  }
+  details.howto summary {
+    cursor: pointer; font-weight: 900; font-size: 0.85rem; color: #3730a3; list-style: none;
+  }
+  details.howto summary::-webkit-details-marker { display: none; }
+  .howto-steps {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;
+    font-size: 0.78rem; color: #334155; line-height: 1.5;
+  }
+  @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
+  .howto-step { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 10px; }
+  .howto-step b { color: #2563eb; }
 </style>
 </head>
 <body>
@@ -159,6 +174,15 @@
       <button class="lang-btn active" id="btn-en2" onclick="switchLang('en2')">🇺🇸 English 2Col Neocortex (v2×v3)</button>
     </div>
   </div>
+
+  <details class="howto" open>
+    <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+    <div class="howto-steps">
+      <div class="howto-step"><b>① 書き出しを選ぶ（または英語を入力）</b><br>プリセットボタンを選ぶか、テキスト欄に好きな英語の冒頭を入力します（トークナイザなしで 1 文字ずつ処理します）。</div>
+      <div class="howto-step"><b>② 1文字ずつ生成してみる</b><br>「▶ 1文字ずつ連続生成」または「＋1文字だけ進める」を押すと、KV-Cache ゼロ・定数メモリのまま続きを生成します。</div>
+      <div class="howto-step"><b>③ 候補クリック＆発火を観察</b><br>下の Top-8 候補をクリックして好きな文字を割り込ませたり、右図でリアルタイムのコラム発火と記憶の動きを眺められます。</div>
+    </div>
+  </details>
 
   <div class="grid">
     <div class="card">

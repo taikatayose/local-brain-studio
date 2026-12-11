@@ -173,10 +173,33 @@
     transition: transform .28s cubic-bezier(.22,1.2,.36,1); z-index: 99;
   }
   .toast.show { transform: translateX(-50%) translateY(0); }
+  details.howto {
+    background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
+    padding: 10px 16px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+  }
+  details.howto summary {
+    cursor: pointer; font-weight: 900; font-size: 13.5px; color: #3730a3; list-style: none;
+  }
+  details.howto summary::-webkit-details-marker { display: none; }
+  .howto-steps {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;
+    font-size: 12.2px; color: #334155; line-height: 1.5;
+  }
+  @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
+  .howto-step { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 10px; }
+  .howto-step b { color: #d97706; }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <details class="howto" open>
+    <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+    <div class="howto-steps">
+      <div class="howto-step"><b>① 絵と声をペアで見聞きさせる</b><br>左パネルで絵を描き、「🎤 声を録音」で名前や音（例：「まる」「ほし」）を録音したら「✨ 見聞きさせる」を押します。</div>
+      <div class="howto-step"><b>② 2〜3 ペアほど覚えさせる</b><br>異なる絵と声のペアをいくつか登録すると、教師ラベルなしで連合野にそれぞれの概念が自律形成されます。</div>
+      <div class="howto-step"><b>③ 双方向に思い出させてみる</b><br>右パネルで「絵だけ見せる → 声を思い出す」「声だけ聞かせる → 絵を思い出す」の双方向連想を試せます。</div>
+    </div>
+  </details>
 
   <!-- BIDIRECTIONAL VISION <-> ASSOCIATION <-> AUDIO LOCAL BRAIN -->
   <div class="brain-card">
