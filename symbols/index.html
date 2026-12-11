@@ -491,6 +491,7 @@ async function doTeach() {
   const data_url = document.getElementById("pad-teach").toDataURL("image/png");
   const st = await apiPost("/api/teach", { name, data_url });
   applyState(st);
+  clearPad("pad-teach");
 }
 
 async function doDelete(id) {
