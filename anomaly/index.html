@@ -204,8 +204,8 @@
       <div class="bench-bar">
         <div class="bench-metrics">
           <span style="font-weight:800;font-size:0.86rem;color:#3730a3;">全220枚学習 / 未見115枚 評価：</span>
-          <span class="metric-big" style="color:#4338ca;"><small>Image AUROC</small><span id="benchLbImg">--</span></span>
-          <span class="metric-big" style="color:#059669;"><small>Pixel AUROC</small><span id="benchLbPix">--</span></span>
+          <span class="metric-big" style="color:#4338ca;"><small>正常/異常の判定精度 (Image AUROC)</small><span id="benchLbImg">--</span></span>
+          <span class="metric-big" style="color:#059669;"><small>異常箇所の特定精度 (Pixel AUROC)</small><span id="benchLbPix">--</span></span>
         </div>
         <div class="cat-chips" id="benchLbCats"></div>
       </div>
@@ -256,8 +256,8 @@
 
         <div class="chart-box">
           <div class="chart-title">
-            <span>📈 リアルタイム AUROC 推移（未見20枚）</span>
-            <span><span style="color:#4f46e5;">■ Image</span> <span style="color:#059669;margin-left:6px;">--- Pixel</span></span>
+            <span>📈 リアルタイム精度推移（未見20枚）</span>
+            <span><span style="color:#4f46e5;">■ 判定精度</span> <span style="color:#059669;margin-left:6px;">--- 異常箇所特定</span></span>
           </div>
           <canvas id="curveCanvas" width="320" height="118"></canvas>
         </div>
@@ -305,8 +305,8 @@
         <div class="meter-wrap">
           <div class="meter-row">
             <span>最大自由エネルギー: <strong id="lbScore">--</strong></span>
-            <span>ライブ Image AUROC: <strong id="lbLiveImgAuc" style="color:#4f46e5;">--</strong></span>
-            <span>Pixel AUROC: <strong id="lbLivePixAuc" style="color:#059669;">--</strong></span>
+            <span>正常/異常の判定精度: <strong id="lbLiveImgAuc" style="color:#4f46e5;">--</strong></span>
+            <span>異常箇所の特定精度: <strong id="lbLivePixAuc" style="color:#059669;">--</strong></span>
           </div>
           <div class="meter-bar">
             <div id="lbBar" class="meter-fill" style="width:0%;"></div>
