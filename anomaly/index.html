@@ -204,8 +204,7 @@
       <div class="bench-bar">
         <div class="bench-metrics">
           <span style="font-weight:800;font-size:0.86rem;color:#3730a3;">全220枚学習 / 未見115枚 評価：</span>
-          <span class="metric-big" style="color:#4338ca;"><small>正常/異常の判定精度 (Image AUROC)</small><span id="benchLbImg">--</span></span>
-          <span class="metric-big" style="color:#059669;"><small>異常箇所の特定精度 (Pixel AUROC)</small><span id="benchLbPix">--</span></span>
+          <span class="metric-big" style="color:#4338ca;"><small>正常/異常の判定精度 (AUROC)</small><span id="benchLbImg">--</span></span>
         </div>
         <div class="cat-chips" id="benchLbCats"></div>
       </div>
@@ -256,8 +255,8 @@
 
         <div class="chart-box">
           <div class="chart-title">
-            <span>📈 リアルタイム精度推移（未見20枚）</span>
-            <span><span style="color:#4f46e5;">■ 判定精度</span> <span style="color:#059669;margin-left:6px;">--- 異常箇所特定</span></span>
+            <span>📈 リアルタイム判定精度推移（未見20枚）</span>
+            <span><span style="color:#4f46e5;">■ 判定精度 (AUROC)</span></span>
           </div>
           <canvas id="curveCanvas" width="320" height="118"></canvas>
         </div>
@@ -306,7 +305,6 @@
           <div class="meter-row">
             <span>最大自由エネルギー: <strong id="lbScore">--</strong></span>
             <span>正常/異常の判定精度: <strong id="lbLiveImgAuc" style="color:#4f46e5;">--</strong></span>
-            <span>異常箇所の特定精度: <strong id="lbLivePixAuc" style="color:#059669;">--</strong></span>
           </div>
           <div class="meter-bar">
             <div id="lbBar" class="meter-fill" style="width:0%;"></div>
@@ -783,19 +781,6 @@
       const xOf = s => padL + (s / maxStep) * pw;
       const yOf = a => padT + ph * (1 - Math.max(0, Math.min(1, (a * 100 - 40) / 60)));
 
-      // Pixel AUROC dashed emerald
-      ctx.save();
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = "#059669";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      historyPts.forEach((pt, i) => {
-        const x = xOf(pt.step), y = yOf(pt.pixAuc);
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
-      ctx.restore();
-
       // Image AUROC solid indigo
       ctx.strokeStyle = "#4f46e5";
       ctx.lineWidth = 2.6;
@@ -809,8 +794,6 @@
       const last = historyPts[historyPts.length - 1];
       ctx.fillStyle = "#4f46e5";
       ctx.beginPath(); ctx.arc(xOf(last.step), yOf(last.imgAuc), 3.6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#059669";
-      ctx.beginPath(); ctx.arc(xOf(last.step), yOf(last.pixAuc), 3.2, 0, Math.PI * 2); ctx.fill();
     }
 
     function getLiveLbThreshold() {
@@ -862,7 +845,6 @@
       );
       document.getElementById("lbScore").textContent = lbSc.toFixed(3);
       document.getElementById("lbLiveImgAuc").textContent = (curLbImgAuc * 100).toFixed(1) + "%";
-      document.getElementById("lbLivePixAuc").textContent = (curLbPixAuc * 100).toFixed(1) + "%";
       document.getElementById("lbBar").style.width = Math.min(100, (lbSc / lbVisMax) * 100).toFixed(1) + "%";
       document.getElementById("lbThrMark").style.left = Math.min(95, (lbThr / lbVisMax) * 100).toFixed(1) + "%";
 
@@ -929,7 +911,6 @@
       const m = pack.meta;
 
       document.getElementById("benchLbImg").textContent = (m.lb.img_auroc * 100).toFixed(2) + "%";
-      document.getElementById("benchLbPix").textContent = (m.lb.pix_auroc * 100).toFixed(2) + "%";
       const lbCatsEl = document.getElementById("benchLbCats");
       for (const [k, label] of [["color","変色"], ["scratch","傷"], ["flip","裏返し"], ["bent","変形"]]) {
         lbCatsEl.innerHTML += `<span class="cat-chip">${label}: ${(m.lb.cats[k]*100).toFixed(1)}%</span>`;
