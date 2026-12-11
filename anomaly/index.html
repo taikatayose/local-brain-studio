@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pure Local Brain — 工場製品 異常検知デモ（局所自由エネルギー可視化）</title>
+<style>
+  :root {
+    --bg1: #f8fafc; --bg2: #eef2ff;
+    --card: #ffffff; --border: #e2e8f0;
+    --ink: #0f172a; --muted: #64748b;
+    --rose: #f43f5e; --blue: #3b82f6; --mint: #10b981; --amber: #f59e0b; --violet: #8b5cf6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    background: linear-gradient(135deg, var(--bg1) 0%, var(--bg2) 55%, #fdf2f8 100%);
+    color: var(--ink); min-height: 100vh; padding: 14px 20px 28px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+  .header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--card); border: 1px solid var(--border); border-top: 4px solid var(--rose);
+    border-radius: 20px; padding: 13px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
+  }
+  .header h1 { font-size: 1.08rem; font-weight: 900; color: var(--ink); }
+  .header p { font-size: 0.77rem; color: var(--muted); font-weight: 600; margin-top: 2px; }
+  .prod-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .prod-btn {
+    border: 1.5px solid #cbd5e1; background: #f1f5f9; color: #334155;
+    padding: 7px 12px; border-radius: 10px; font-size: 0.78rem; font-weight: 800; cursor: pointer;
+    transition: all 0.14s;
+  }
+  .prod-btn:hover { border-color: var(--blue); color: #1d4ed8; background: #eff6ff; }
+  .prod-btn.active {
+    background: linear-gradient(135deg, #f43f5e, #6366f1); color: #fff; border-color: transparent;
+    box-shadow: 0 3px 10px rgba(99, 102, 241, 0.28);
+  }
+
+  .main-grid { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+  @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+    padding: 16px 18px; box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05);
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .panel-title {
+    font-size: 0.92rem; font-weight: 900; color: var(--ink);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .panel-title-left { display: flex; align-items: center; gap: 8px; }
+  .dot-num {
+    width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 900;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .btn {
+    border: none; border-radius: 11px; padding: 9px 13px; font-size: 0.8rem; font-weight: 800;
+    cursor: pointer; color: #fff; transition: transform 0.08s, filter 0.14s;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn:active { transform: scale(0.97); }
+  .btn-train { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 5px 14px rgba(16, 185, 129, 0.25); }
+  .btn-defect { background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b; padding: 7px 10px; font-size: 0.76rem; }
+  .btn-defect:hover { background: #fff1f2; border-color: #fb7185; color: #be123c; }
+  .btn-defect.active { background: #ffe4e6; border-color: #f43f5e; color: #be123c; }
+  .btn-dark { background: #334155; color: #fff; }
+  .btn-sm { padding: 6px 10px; font-size: 0.75rem; border-radius: 9px; }
+
+  .defect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .brush-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .brush-btn {
+    flex: 1; min-width: 72px; border: 1.5px solid #cbd5e1; background: #f8fafc; color: #334155;
+    padding: 6px 8px; border-radius: 9px; font-size: 0.74rem; font-weight: 800; cursor: pointer;
+  }
+  .brush-btn.active { background: #dbeafe; border-color: #3b82f6; color: #1d4ed8; }
+
+  .train-bar-bg { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .train-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #10b981, #3b82f6); transition: width 0.1s; }
+  .hint { font-size: 0.75rem; color: var(--muted); line-height: 1.5; font-weight: 600; }
+
+  /* 3-up Inspection Stage */
+  .stage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .stage-grid { grid-template-columns: 1fr; } }
+  .view-card {
+    background: #f8fafc; border: 1.5px solid var(--border); border-radius: 16px;
+    padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .view-card.heat { border-color: #fda4af; background: #fff5f7; }
+  .view-lbl { font-size: 0.8rem; font-weight: 900; color: #334155; text-align: center; }
+  .view-sub { font-size: 0.7rem; color: var(--muted); font-weight: 700; text-align: center; }
+  .cvs-wrap {
+    background: #0f172a; padding: 6px; border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+  }
+  canvas.inspect {
+    width: 216px; height: 216px; display: block; border-radius: 9px;
+    image-rendering: pixelated; cursor: crosshair; touch-action: none;
+  }
+
+  /* Verdict Banner & KPI Strip */
+  .verdict-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px; border-radius: 14px; border: 1.5px solid var(--border); background: #f8fafc;
+  }
+  .verdict-row.ok { background: #ecfdf5; border-color: #6ee7b7; }
+  .verdict-row.ng { background: #fff1f2; border-color: #fda4af; }
+  .verdict-badge { font-size: 1.05rem; font-weight: 900; }
+  .verdict-row.ok .verdict-badge { color: #047857; }
+  .verdict-row.ng .verdict-badge { color: #be123c; }
+
+  .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kpi { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; }
+  .kpi .k { font-size: 0.7rem; color: var(--muted); font-weight: 700; }
+  .kpi .v { font-size: 1.02rem; font-weight: 900; color: var(--ink); margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .v.hot { color: #dc2626; }
+  .kpi .v.cool { color: #059669; }
+
+  #curveCanvas {
+    width: 100%; height: 105px; display: block;
+    background: #0f172a; border-radius: 12px; border: 2px solid #cbd5e1;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <h1>🔍 工場製品 異常検知デモ（局所自由エネルギー <i>F</i><sub>i</sub> による教師なし検出）</h1>
+      <p>正常な製品画像だけで 100% 教師なし局所学習（異常ラベルゼロ・BP ゼロ）→ 異常箇所の局所自由エネルギー <i>F</i><sub>i</sub> が急上昇して赤く光ります</p>
+    </div>
+    <div class="prod-tabs">
+      <button class="prod-btn active" id="pbtn-gear" onclick="selectProduct('gear')">🔩 金属ワッシャー</button>
+      <button class="prod-btn" id="pbtn-pcb" onclick="selectProduct('pcb')">🔌 電子基板 (PCB)</button>
+      <button class="prod-btn" id="pbtn-pill" onclick="selectProduct('pill')">💊 錠剤シート</button>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <!-- Left Control Panel -->
+    <div class="panel">
+      <div class="panel-title">
+        <div class="panel-title-left">
+          <span class="dot-num" style="background:var(--mint);">1</span>
+          <span>正常品だけで教師なし学習</span>
+        </div>
+        <span style="font-size:0.74rem;font-weight:800;color:#059669;" id="train-status">準備中...</span>
+      </div>
+      <div class="train-bar-bg"><div class="train-bar-fill" id="train-bar"></div></div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-train" style="flex:1;" onclick="trainNormalOnly()">▶ 正常画像のみで再学習</button>
+      </div>
+      <canvas id="curveCanvas" width="300" height="105"></canvas>
+      <div class="hint">
+        ※ 微妙な位置ズレ・明るさ変化を含む<b>正常な製品だけ</b>を局所脳回路（双方向 3072 ↔ 48）に学習させます。不良品の例は 1 枚も見せていません。
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="panel-title" style="margin-bottom:8px;">
+          <div class="panel-title-left">
+            <span class="dot-num" style="background:var(--rose);">2</span>
+            <span>異常を入れて検査テスト</span>
+          </div>
+        </div>
+        <div class="defect-grid">
+          <button class="btn btn-defect active" id="def-none" onclick="applyPresetDefect('none')">✅ 正常品 (異常なし)</button>
+          <button class="btn btn-defect" id="def-scratch" onclick="applyPresetDefect('scratch')">🔪 表面に傷</button>
+          <button class="btn btn-defect" id="def-stain" onclick="applyPresetDefect('stain')">💧 汚れ・異物付着</button>
+          <button class="btn btn-defect" id="def-missing" onclick="applyPresetDefect('missing')">🕳️ 欠け・部品欠品</button>
+        </div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="font-size:0.78rem;font-weight:900;color:#334155;margin-bottom:6px;">
+          ✏️ 左の入力画像をドラッグして自由に異常を描けます：
+        </div>
+        <div class="brush-row">
+          <button class="brush-btn active" id="br-scratch" onclick="setBrush('scratch')">傷 (白線)</button>
+          <button class="brush-btn" id="br-stain" onclick="setBrush('stain')">汚れ (茶/赤)</button>
+          <button class="brush-btn" id="br-hole" onclick="setBrush('hole')">欠け (黒)</button>
+        </div>
+        <button class="btn btn-dark btn-sm" style="width:100%;margin-top:8px;" onclick="applyPresetDefect('none')">↺ 描いた異常を消して正常品に戻す</button>
+      </div>
+    </div>
+
+    <!-- Right Inspection Panel -->
+    <div class="panel">
+      <div class="verdict-row ok" id="verdict-row">
+        <div>
+          <div class="verdict-badge" id="verdict-badge">✅ 正常（OK）</div>
+          <div class="hint" id="verdict-desc">全領域の局所自由エネルギーが正常範囲内に収まっています</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:0.7rem;font-weight:800;color:#64748b;">最大局所自由エネルギー / 閾値</div>
+          <div style="font-size:1.1rem;font-weight:900;font-variant-numeric:tabular-nums;" id="verdict-ratio">0.00 / 0.00</div>
+        </div>
+      </div>
+
+      <div class="stage-grid">
+        <div class="view-card">
+          <div class="view-lbl">① 検査対象（入力画像 x）</div>
+          <div class="cvs-wrap">
+            <canvas class="inspect" id="cvs-input" width="32" height="32"></canvas>
+          </div>
+          <div class="view-sub">ここをマウスでなぞると傷・汚れを追加できます</div>
+        </div>
+        <div class="view-card">
+          <div class="view-lbl">② 脳が予測する正常像（x̂）</div>
+          <div class="cvs-wrap">
+            <canvas class="inspect" id="cvs-recon" width="32" height="32" style="cursor:default;"></canvas>
+          </div>
+          <div class="view-sub">正常学習した双方向回路による再構成</div>
+        </div>
+        <div class="view-card heat">
+          <div class="view-lbl">③ 局所自由エネルギー（Fᵢ マップ）</div>
+          <div class="cvs-wrap">
+            <canvas class="inspect" id="cvs-heat" width="32" height="32" style="cursor:default;"></canvas>
+          </div>
+          <div class="view-sub">青＝正常（低エネルギー） / 赤〜黄＝異常（高エネルギー）</div>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="k">全体自由エネルギー（Σ Fᵢ）</div>
+          <div class="v" id="kpi-total">—</div>
+        </div>
+        <div class="kpi">
+          <div class="k">最大局所エネルギー（max Fᵢ）</div>
+          <div class="v cool" id="kpi-max">—</div>
+        </div>
+        <div class="kpi">
+          <div class="k">正常品の学習時平均エネルギー</div>
+          <div class="v" id="kpi-base">—</div>
+        </div>
+      </div>
+
+      <div class="hint" style="background:#f8fafc;border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+        <b>仕組み：</b> 本アーキテクチャでは全体の自由エネルギーが各画素の局所自由エネルギーの和（<b>F = Σ Fᵢ</b>）に分解されます。正常品だけから「正常な構造の同時確率分布」を学習しておくと、未知の傷・汚れ・欠けが入った瞬間に<b>その異常箇所の Fᵢ だけが高く跳ね上がる</b>ため、異常ラベルなしで検出と位置特定が同時に行えます。
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// =========================================================================
+// 1. Procedural 32x32 RGB Factory Product Generators (Normal + Defects)
+// =========================================================================
+const SZ = 32;
+const D = SZ * SZ * 3; // 3072 RGB pixels
+const H = 48;          // Hidden neurons in bidirectional local circuit (x <-> h)
+
+let currentProduct = "gear";
+let currentBrush = "scratch";
+let currentInput = new Float32Array(D); // 32x32x3 RGB in [0, 1]
+
+function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+
+function renderProduct(kind, jx = 0, jy = 0, bright = 1.0) {
+  const buf = new Float32Array(D);
+  const cx0 = 15.5 + jx;
+  const cy0 = 15.5 + jy;
+
+  for (let y = 0; y < SZ; y++) {
+    for (let x = 0; x < SZ; x++) {
+      let r = 0.08, g = 0.11, b = 0.16; // conveyor belt dark slate
+      const dx = x - cx0;
+      const dy = y - cy0;
+      const dist = Math.hypot(dx, dy);
+
+      if (kind === "gear") {
+        // Brushed steel washer/gear with 6 outer teeth & 4 bolt holes & central bore
+        const ang = Math.atan2(dy, dx);
+        const tooth = 1.15 * Math.cos(6 * ang);
+        const outerR = 11.4 + (tooth > 0.3 ? 1.5 : 0);
+        if (dist <= outerR && dist >= 4.2) {
+          const sheen = 0.66 + 0.12 * Math.cos(ang - 0.8) + 0.04 * Math.sin(dist * 1.4);
+          r = sheen * 0.92; g = sheen * 0.96; b = sheen * 1.03;
+          // Subtle inner bevel ring
+          if (Math.abs(dist - 8.2) < 0.7) { r *= 0.78; g *= 0.78; b *= 0.82; }
+        }
+        // 4 symmetric bolt holes
+        for (let k = 0; k < 4; k++) {
+          const ha = k * Math.PI * 0.5 + 0.4;
+          const hx = cx0 + 7.6 * Math.cos(ha);
+          const hy = cy0 + 7.6 * Math.sin(ha);
+          if (Math.hypot(x - hx, y - hy) < 1.55) {
+            r = 0.08; g = 0.11; b = 0.16;
+          }
+        }
+      } else if (kind === "pcb") {
+        // Green PCB board + golden pads + black central IC + white silkscreen traces
+        if (Math.abs(dx) <= 12.2 && Math.abs(dy) <= 10.5) {
+          r = 0.08; g = 0.44; b = 0.24;
+          // Copper traces
+          if (Math.abs(dy) < 0.75 || Math.abs(dx) < 0.75) { r = 0.14; g = 0.58; b = 0.34; }
+          // Corner mounting holes / gold pads
+          for (const sx of [-9.2, 9.2]) {
+            for (const sy of [-7.5, 7.5]) {
+              if (Math.hypot(dx - sx, dy - sy) < 1.7) { r = 0.92; g = 0.74; b = 0.22; }
+            }
+          }
+          // Left & right resistor banks (blue)
+          if (Math.abs(Math.abs(dx) - 8.5) < 1.3 && Math.abs(dy) < 3.5) {
+            r = 0.22; g = 0.55; b = 0.88;
+          }
+          // Central black IC chip + silver pins
+          if (Math.abs(dx) <= 4.3 && Math.abs(dy) <= 4.3) {
+            r = 0.12; g = 0.14; b = 0.18;
+            if (dx < -2.0 && dy < -2.0 && Math.hypot(dx + 2.8, dy + 2.8) < 0.9) {
+              r = 0.85; g = 0.88; b = 0.92; // pin-1 dot
+            }
+          } else if (Math.abs(dx) <= 5.5 && Math.abs(dy) <= 3.6 && (Math.round(dy) % 2 === 0)) {
+            r = 0.82; g = 0.85; b = 0.90;
+          }
+        }
+      } else {
+        // Blister pack with 2x3 neatly aligned pink/white capsules
+        if (Math.abs(dx) <= 12.5 && Math.abs(dy) <= 10.2) {
+          r = 0.78; g = 0.83; b = 0.88; // foil pack
+          if (Math.abs(dx) > 11.4 || Math.abs(dy) > 9.1) { r = 0.65; g = 0.71; b = 0.78; }
+          const cols = [-7.2, 0.0, 7.2];
+          const rows = [-4.2, 4.2];
+          for (const px of cols) {
+            for (const py of rows) {
+              const ex = (dx - px) / 2.5;
+              const ey = (dy - py) / 2.6;
+              if (ex * ex + ey * ey <= 1.0) {
+                if (dy < py) { r = 0.95; g = 0.34; b = 0.48; }
+                else { r = 0.96; g = 0.96; b = 0.98; }
+              }
+            }
+          }
+        }
+      }
+
+      const idx = (y * SZ + x) * 3;
+      const noise = (Math.random() - 0.5) * 0.015;
+      buf[idx]     = clamp01(r * bright + noise);
+      buf[idx + 1] = clamp01(g * bright + noise);
+      buf[idx + 2] = clamp01(b * bright + noise);
+    }
+  }
+  return buf;
+}
+
+function addPresetDefect(buf, kind, defType) {
+  const out = new Float32Array(buf);
+  if (defType === "none") return out;
+
+  if (defType === "scratch") {
+    // High-contrast scratch across the product (dark gouge on light foil, bright scratch on dark/metal)
+    const isLight = (kind === "pill");
+    for (let t = 0; t <= 16; t++) {
+      const x = Math.round(8 + t * 0.9);
+      const y = Math.round(9 + t * 0.7);
+      for (const [dy, dx] of [[0,0],[0,1],[1,0]]) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < SZ && xx >= 0 && xx < SZ) {
+          const i = (yy * SZ + xx) * 3;
+          if (isLight) { out[i] = 0.08; out[i+1] = 0.10; out[i+2] = 0.14; }
+          else         { out[i] = 0.99; out[i+1] = 0.96; out[i+2] = 0.85; }
+        }
+      }
+    }
+  } else if (defType === "stain") {
+    // Foreign rust / oil blotch
+    const sx = kind === "pcb" ? 10.5 : 20.5;
+    const sy = kind === "pcb" ? 18.5 : 18.5;
+    for (let y = 0; y < SZ; y++) {
+      for (let x = 0; x < SZ; x++) {
+        const d = Math.hypot(x - sx, y - sy);
+        if (d < 3.6) {
+          const a = clamp01(1.15 - d / 3.6);
+          const i = (y * SZ + x) * 3;
+          out[i]     = out[i] * (1 - a) + 0.88 * a;
+          out[i + 1] = out[i + 1] * (1 - a) + 0.10 * a;
+          out[i + 2] = out[i + 2] * (1 - a) + 0.06 * a;
+        }
+      }
+    }
+  } else if (defType === "missing") {
+    // Missing piece / chipped edge / missing pill or missing gold pad & resistor on PCB
+    const mx = kind === "pill" ? 22.7 : (kind === "pcb" ? 24.5 : 15.5);
+    const my = kind === "pill" ? 19.7 : (kind === "pcb" ? 15.5 : 5.5);
+    const rad = kind === "pill" ? 3.2 : 3.6;
+    for (let y = 0; y < SZ; y++) {
+      for (let x = 0; x < SZ; x++) {
+        if (Math.hypot(x - mx, y - my) < rad) {
+          const i = (y * SZ + x) * 3;
+          out[i] = 0.08; out[i + 1] = 0.11; out[i + 2] = 0.16;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// =========================================================================
+// 2. Pure Local Brain Bidirectional Circuit (ZERO BP, Unsupervised Only!)
+//    x (3072 Gaussian pixels) <-> h (48 hidden units)
+//    Free energy F = sum_i 0.5 * (x_i - x_hat_i)^2 + 0.5 * ||h||^2
+//    Local equilibrium & 1-hop Hebbian/Delta updates ONLY!
+// =========================================================================
+let W_xh = null; // (H, D)
+let b_h = null;  // (H,)
+let W_hx = null; // (D, H)
+let b_x = null;  // (D,)
+let mu_x = null; // (D,) local resting baseline of normal product
+let normalMaxThr = 0.12;
+let normalMeanTotal = 0.0;
+let lossHistory = [];
+let isTraining = false;
+
+function initBrain() {
+  W_xh = new Float32Array(H * D);
+  b_h = new Float32Array(H);
+  W_hx = new Float32Array(D * H);
+  b_x = new Float32Array(D);
+  mu_x = new Float32Array(D);
+  const sc = 0.04;
+  for (let i = 0; i < H * D; i++) {
+    const u = (Math.random() - 0.5) * 2 * sc;
+    W_xh[i] = u;
+  }
+  // Initialize W_hx = W_xh^T (symmetric local reciprocal synapses)
+  for (let h = 0; h < H; h++) {
+    for (let d = 0; d < D; d++) {
+      W_hx[d * H + h] = W_xh[h * D + d];
+    }
+  }
+  lossHistory = [];
+}
+
+/** Local iterative relaxation for h given clamped x -> returns { h, xHat, pixelF, totalF, maxF }. */
+function inferLocalBrain(x) {
+  const xc = new Float32Array(D);
+  for (let d = 0; d < D; d++) xc[d] = x[d] - mu_x[d];
+
+  // Initial bottom-up membrane potential
+  const h = new Float32Array(H);
+  for (let j = 0; j < H; j++) {
+    let s = b_h[j];
+    const base = j * D;
+    for (let d = 0; d < D; d++) s += W_xh[base + d] * xc[d];
+    h[j] = Math.tanh(s);
+  }
+
+  // 3-step local free-energy relaxation: dh/dt = -dF/dh = -0.15*h + (x - x_hat) @ W_hx
+  const xHat = new Float32Array(D);
+  const errX = new Float32Array(D);
+  for (let step = 0; step < 3; step++) {
+    for (let d = 0; d < D; d++) {
+      let s = b_x[d];
+      const base = d * H;
+      for (let j = 0; j < H; j++) s += W_hx[base + j] * h[j];
+      const pred = clamp01(mu_x[d] + s);
+      xHat[d] = pred;
+      errX[d] = x[d] - pred;
+    }
+    for (let j = 0; j < H; j++) {
+      let fb = 0;
+      for (let d = 0; d < D; d++) fb += errX[d] * W_hx[d * H + j];
+      const dh = -0.08 * h[j] + 0.45 * fb;
+      h[j] = Math.tanh(h[j] + dh);
+    }
+  }
+
+  // Final normal prediction xHat & per-pixel local free energy F_i = 0.5 * sum_rgb (x - xHat)^2
+  const pixelF = new Float32Array(SZ * SZ);
+  let totalF = 0;
+  let maxF = 0;
+  for (let p = 0; p < SZ * SZ; p++) {
+    let f = 0;
+    for (let c = 0; c < 3; c++) {
+      const d = p * 3 + c;
+      let s = b_x[d];
+      const base = d * H;
+      for (let j = 0; j < H; j++) s += W_hx[base + j] * h[j];
+      const pred = clamp01(mu_x[d] + s);
+      xHat[d] = pred;
+      const e = x[d] - pred;
+      f += 0.5 * e * e;
+    }
+    pixelF[p] = f;
+    totalF += f;
+  }
+
+  // Local 3x3 smoothed peak energy (ignores single-pixel sensor noise, highlights real defects!)
+  for (let y = 0; y < SZ; y++) {
+    for (let x0 = 0; x0 < SZ; x0++) {
+      let s = 0, cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const yy = y + dy, xx = x0 + dx;
+          if (yy >= 0 && yy < SZ && xx >= 0 && xx < SZ) {
+            s += pixelF[yy * SZ + xx];
+            cnt++;
+          }
+        }
+      }
+      const avg = s / cnt;
+      if (avg > maxF) maxF = avg;
+    }
+  }
+
+  return { h, xHat, pixelF, totalF, maxF };
+}
+
+/** 1-hop local Hebbian / Delta update on a SINGLE normal product image (B=1 online, ZERO BP!). */
+function trainOneNormal(x, lr) {
+  // Online local resting-rate adaptation
+  for (let d = 0; d < D; d++) mu_x[d] = 0.96 * mu_x[d] + 0.04 * x[d];
+
+  const { h, xHat, totalF } = inferLocalBrain(x);
+
+  // Strictly local 1-hop delta rule: dW_hx[d, j] ~ (x[d] - xHat[d]) * h[j]
+  const wd = 0.0005;
+  for (let d = 0; d < D; d++) {
+    const err = x[d] - xHat[d];
+    b_x[d] += lr * 0.25 * err;
+    const base = d * H;
+    for (let j = 0; j < H; j++) {
+      const delta = lr * err * h[j] - wd * W_hx[base + j];
+      W_hx[base + j] += delta;
+      W_xh[j * D + d] = W_hx[base + j]; // reciprocal local Hebbian symmetry
+    }
+  }
+  return totalF;
+}
+
+// =========================================================================
+// 3. Rendering (Input, Reconstruction, Free Energy Heatmap, Loss Curve)
+// =========================================================================
+function drawRgbCanvas(id, rgb) {
+  const cvs = document.getElementById(id);
+  const ctx = cvs.getContext("2d");
+  const img = ctx.createImageData(SZ, SZ);
+  for (let i = 0; i < SZ * SZ; i++) {
+    img.data[i * 4]     = Math.round(clamp01(rgb[i * 3]) * 255);
+    img.data[i * 4 + 1] = Math.round(clamp01(rgb[i * 3 + 1]) * 255);
+    img.data[i * 4 + 2] = Math.round(clamp01(rgb[i * 3 + 2]) * 255);
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function drawHeatmap(pixelF) {
+  const cvs = document.getElementById("cvs-heat");
+  const ctx = cvs.getContext("2d");
+  const img = ctx.createImageData(SZ, SZ);
+  // Scale relative to normal threshold so normal stays deep blue and defects blaze red/yellow!
+  const scale = Math.max(normalMaxThr * 2.2, 0.06);
+  for (let i = 0; i < SZ * SZ; i++) {
+    const v = clamp01(pixelF[i] / scale);
+    // Colormap: deep navy -> blue -> magenta -> red -> bright yellow
+    let r, g, b;
+    if (v < 0.25) {
+      const t = v / 0.25;
+      r = 0.04 + 0.04 * t; g = 0.08 + 0.16 * t; b = 0.22 + 0.45 * t;
+    } else if (v < 0.55) {
+      const t = (v - 0.25) / 0.30;
+      r = 0.08 + 0.80 * t; g = 0.24 - 0.10 * t; b = 0.67 - 0.35 * t;
+    } else if (v < 0.85) {
+      const t = (v - 0.55) / 0.30;
+      r = 0.88 + 0.12 * t; g = 0.14 + 0.60 * t; b = 0.32 - 0.28 * t;
+    } else {
+      const t = (v - 0.85) / 0.15;
+      r = 1.0; g = 0.74 + 0.26 * t; b = 0.04 + 0.55 * t;
+    }
+    img.data[i * 4]     = Math.round(r * 255);
+    img.data[i * 4 + 1] = Math.round(g * 255);
+    img.data[i * 4 + 2] = Math.round(b * 255);
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function drawCurve() {
+  const cvs = document.getElementById("curveCanvas");
+  const ctx = cvs.getContext("2d");
+  const Wc = cvs.width, Hc = cvs.height;
+  ctx.fillStyle = "#0f172a";
+  ctx.fillRect(0, 0, Wc, Hc);
+  if (lossHistory.length < 2) return;
+
+  const mx = Math.max(...lossHistory, 1);
+  ctx.strokeStyle = "rgba(148,163,184,0.18)";
+  ctx.lineWidth = 1;
+  for (let i = 1; i <= 3; i++) {
+    const y = (Hc * i) / 4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(Wc, y); ctx.stroke();
+  }
+
+  ctx.strokeStyle = "#34d399";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  for (let i = 0; i < lossHistory.length; i++) {
+    const x = (i / (lossHistory.length - 1)) * (Wc - 16) + 8;
+    const y = Hc - 12 - (lossHistory[i] / mx) * (Hc - 26);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "bold 10px sans-serif";
+  ctx.fillText(`正常品 自由エネルギー推移 (最新: ${lossHistory[lossHistory.length - 1].toFixed(2)})`, 8, 13);
+}
+
+function inspectCurrent() {
+  drawRgbCanvas("cvs-input", currentInput);
+  const { xHat, pixelF, totalF, maxF } = inferLocalBrain(currentInput);
+  drawRgbCanvas("cvs-recon", xHat);
+  drawHeatmap(pixelF);
+
+  const isAnomaly = maxF > normalMaxThr;
+  const row = document.getElementById("verdict-row");
+  row.className = "verdict-row " + (isAnomaly ? "ng" : "ok");
+  document.getElementById("verdict-badge").textContent = isAnomaly
+    ? "🚨 異常を検知しました（NG）"
+    : "✅ 正常品です（OK）";
+  document.getElementById("verdict-desc").textContent = isAnomaly
+    ? "赤く光っている領域で局所自由エネルギー Fᵢ が正常範囲を大きく超えています"
+    : "すべての領域の局所自由エネルギー Fᵢ が正常品の学習範囲内に収まっています";
+  document.getElementById("verdict-ratio").textContent = `${maxF.toFixed(3)} / ${normalMaxThr.toFixed(3)}`;
+
+  document.getElementById("kpi-total").textContent = totalF.toFixed(2);
+  const kMax = document.getElementById("kpi-max");
+  kMax.textContent = maxF.toFixed(3);
+  kMax.className = "v " + (isAnomaly ? "hot" : "cool");
+  document.getElementById("kpi-base").textContent = normalMeanTotal.toFixed(2);
+}
+
+// =========================================================================
+// 4. Online Unsupervised Training Loop (Normal Products ONLY!)
+// =========================================================================
+async function trainNormalOnly() {
+  if (isTraining) return;
+  isTraining = true;
+  initBrain();
+  // Seed mu_x with 1 clean normal sample so training converges smoothly
+  mu_x = renderProduct(currentProduct, 0, 0, 1.0);
+
+  const totalSteps = 120;
+  const bar = document.getElementById("train-bar");
+  const st = document.getElementById("train-status");
+  st.textContent = "正常品を学習中...";
+
+  for (let step = 1; step <= totalSteps; step++) {
+    const jx = (Math.random() - 0.5) * 0.9;
+    const jy = (Math.random() - 0.5) * 0.9;
+    const br = 0.95 + Math.random() * 0.10;
+    const xNorm = renderProduct(currentProduct, jx, jy, br);
+    const lr = 0.08 * (1.0 - 0.7 * (step / totalSteps));
+    const f = trainOneNormal(xNorm, lr);
+    lossHistory.push(f);
+
+    if (step % 6 === 0 || step === totalSteps) {
+      bar.style.width = Math.round((step / totalSteps) * 100) + "%";
+      st.textContent = `正常品 ${step} / ${totalSteps} 枚学習済み`;
+      currentInput = xNorm;
+      drawCurve();
+      inspectCurrent();
+      await new Promise((r) => setTimeout(r, 12));
+    }
+  }
+
+  // Calibrate threshold strictly from 24 unseen normal variations (ZERO anomaly data used!)
+  const normPeaks = [];
+  let sumTot = 0;
+  for (let k = 0; k < 24; k++) {
+    const xn = renderProduct(currentProduct, (Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.9, 0.95 + Math.random() * 0.10);
+    const res = inferLocalBrain(xn);
+    normPeaks.push(res.maxF);
+    sumTot += res.totalF;
+  }
+  normPeaks.sort((a, b) => a - b);
+  const p90 = normPeaks[Math.floor(normPeaks.length * 0.9)];
+  normalMaxThr = Math.max(p90 * 1.35, 0.045);
+  normalMeanTotal = sumTot / 24;
+  st.textContent = "正常学習完了 (異常例 0 枚)";
+  isTraining = false;
+  applyPresetDefect("none");
+}
+
+function selectProduct(kind) {
+  currentProduct = kind;
+  for (const k of ["gear", "pcb", "pill"]) {
+    document.getElementById("pbtn-" + k).classList.toggle("active", k === kind);
+  }
+  trainNormalOnly();
+}
+
+function applyPresetDefect(defType) {
+  for (const k of ["none", "scratch", "stain", "missing"]) {
+    document.getElementById("def-" + k).classList.toggle("active", k === defType);
+  }
+  const base = renderProduct(currentProduct, (Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.7, 0.97 + Math.random() * 0.06);
+  currentInput = addPresetDefect(base, currentProduct, defType);
+  inspectCurrent();
+}
+
+function setBrush(b) {
+  currentBrush = b;
+  for (const k of ["scratch", "stain", "hole"]) {
+    document.getElementById("br-" + k).classList.toggle("active", k === b);
+  }
+}
+
+// =========================================================================
+// 5. Interactive Mouse/Touch Defect Painting directly onto Input Canvas!
+// =========================================================================
+function setupPaint() {
+  const cvs = document.getElementById("cvs-input");
+  let painting = false;
+
+  function paintAt(e) {
+    if (isTraining) return;
+    const rect = cvs.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    const px = Math.floor(((cx - rect.left) / rect.width) * SZ);
+    const py = Math.floor(((cy - rect.top) / rect.height) * SZ);
+    const rad = currentBrush === "scratch" ? 0 : 1;
+
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        const yy = py + dy, xx = px + dx;
+        if (yy < 0 || yy >= SZ || xx < 0 || xx >= SZ) continue;
+        const idx = (yy * SZ + xx) * 3;
+        if (currentBrush === "scratch") {
+          currentInput[idx] = 0.99; currentInput[idx + 1] = 0.98; currentInput[idx + 2] = 0.92;
+        } else if (currentBrush === "stain") {
+          currentInput[idx] = 0.78; currentInput[idx + 1] = 0.14; currentInput[idx + 2] = 0.08;
+        } else {
+          currentInput[idx] = 0.05; currentInput[idx + 1] = 0.07; currentInput[idx + 2] = 0.10;
+        }
+      }
+    }
+    inspectCurrent();
+  }
+
+  cvs.addEventListener("mousedown", (e) => { painting = true; paintAt(e); });
+  cvs.addEventListener("mousemove", (e) => { if (painting) paintAt(e); });
+  window.addEventListener("mouseup", () => { painting = false; });
+  cvs.addEventListener("touchstart", (e) => { e.preventDefault(); painting = true; paintAt(e); }, { passive: false });
+  cvs.addEventListener("touchmove", (e) => { if (painting) { e.preventDefault(); paintAt(e); } }, { passive: false });
+  window.addEventListener("touchend", () => { painting = false; });
+}
+
+window.addEventListener("load", () => {
+  setupPaint();
+  trainNormalOnly();
+});
+</script>
+</body>
+</html>
