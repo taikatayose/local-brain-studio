@@ -194,23 +194,46 @@
       text-align: center; padding: 26px; font-weight: 700; color: var(--indigo);
     }
     details.howto {
-      background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
-      padding: 10px 16px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+      background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 55%, #eef2ff 100%);
+      border: 2.5px solid #f59e0b; border-radius: 18px;
+      padding: 13px 16px; box-shadow: 0 8px 24px rgba(245,158,11,0.16);
     }
     details.howto summary {
-      cursor: pointer; font-weight: 800; font-size: 0.88rem; color: #3730a3; list-style: none;
-      display: flex; align-items: center; gap: 6px;
+      cursor: pointer; font-weight: 900; font-size: 0.94rem; color: #92400e; list-style: none;
+      display: flex; align-items: center; gap: 8px;
     }
     details.howto summary::-webkit-details-marker { display: none; }
+    .howto-badge {
+      background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+      font-size: 0.72rem; font-weight: 900; padding: 3px 9px; border-radius: 999px;
+    }
     .howto-steps {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 9px;
-      font-size: 0.8rem; color: #334155; line-height: 1.5;
+      display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 8px; margin-top: 11px;
+      font-size: 0.81rem; color: #1e293b; line-height: 1.55; align-items: stretch;
     }
-    @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) {
+      .howto-steps { grid-template-columns: 1fr; }
+      .howto-arrow { display: none; }
+    }
+    .howto-arrow {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.25rem; font-weight: 900; color: #d97706;
+    }
     .howto-step {
-      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 11px;
+      background: #ffffff; border: 1.5px solid #fde68a; border-radius: 13px; padding: 10px 12px;
+      box-shadow: 0 2px 8px rgba(15,23,42,0.04);
     }
-    .howto-step b { color: #4f46e5; }
+    .howto-step-head {
+      display: flex; align-items: center; gap: 7px; margin-bottom: 5px; font-weight: 900; color: #92400e; font-size: 0.84rem;
+    }
+    .step-num {
+      width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff; font-size: 0.75rem; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .ui-chip {
+      display: inline-block; background: #eef2ff; border: 1px solid #a5b4fc; color: #3730a3;
+      padding: 0 6px; border-radius: 6px; font-weight: 800; font-size: 0.76rem;
+    }
   </style>
 </head>
 <body>
@@ -256,11 +279,22 @@
 
     <!-- How-to-Play Guide -->
     <details class="howto" open>
-      <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+      <summary><span class="howto-badge">まずここから</span> 💡 このデモの遊び方（3ステップ・クリックで開閉）</summary>
       <div class="howto-steps">
-        <div class="howto-step"><b>① リアルタイム学習を開始</b><br>「▶ リアルタイム学習スタート」または「＋1枚 正常品を学習」を押すと、正常品だけを 1 枚ずつ局所学習します。</div>
-        <div class="howto-step"><b>② 自由エネルギーの変化を観察</b><br>5〜10 枚ほど学習すると正常部位が青く落ち着き、傷・変色・変形などの異常箇所だけが赤く浮かび上がります。</div>
-        <div class="howto-step"><b>③ 未見テスト画像で比較</b><br>下のギャラリー（20 枚）をクリックして異常の種類を切り替え、右の既存モデル（ConvAE）と精度・反応を比べてみてください。</div>
+        <div class="howto-step">
+          <div class="howto-step-head"><span class="step-num">1</span> 正常品だけをリアルタイム学習</div>
+          下の紫ボタン <span class="ui-chip">▶ リアルタイム学習スタート</span>（1枚ずつ見たいときは <span class="ui-chip">＋1枚 正常品を学習</span>）を押すと、実写の正常ナットが1枚ずつ流れ込みます。
+        </div>
+        <div class="howto-arrow">➜</div>
+        <div class="howto-step">
+          <div class="howto-step-head"><span class="step-num">2</span> ヒートマップとグラフの変化を見る</div>
+          5〜10枚ほど進むと、中央（本モデル）の正常な金属部分が青く落ち着き、<b>傷・変色などの異常箇所だけが赤く残る</b>様子と右上グラフの急上昇が確認できます。
+        </div>
+        <div class="howto-arrow">➜</div>
+        <div class="howto-step">
+          <div class="howto-step-head"><span class="step-num">3</span> 別の異常に切り替えて並列比較</div>
+          一番下の <span class="ui-chip">未見の実写テスト画像 20枚</span> をクリックして正常・変形・変色・裏返し・傷を切り替え、右の既存モデル（ConvAE）と反応を比べてみてください。
+        </div>
       </div>
     </details>
 

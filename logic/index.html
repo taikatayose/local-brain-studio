@@ -180,20 +180,29 @@
   }
   details.howto {
     max-width: 1240px; margin: 0 auto 12px;
-    background: #ffffff; border: 1.5px solid #c7d2fe; border-radius: 16px;
-    padding: 10px 16px; box-shadow: 0 4px 16px rgba(79,70,229,0.06);
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 55%, #eef2ff 100%);
+    border: 2.5px solid #f59e0b; border-radius: 18px;
+    padding: 13px 16px; box-shadow: 0 8px 24px rgba(245,158,11,0.16);
   }
   details.howto summary {
-    cursor: pointer; font-weight: 900; font-size: 0.85rem; color: #3730a3; list-style: none;
+    cursor: pointer; font-weight: 900; font-size: 0.9rem; color: #92400e; list-style: none;
+    display: flex; align-items: center; gap: 8px;
   }
   details.howto summary::-webkit-details-marker { display: none; }
-  .howto-steps {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;
-    font-size: 0.78rem; color: #334155; line-height: 1.5;
+  .howto-badge {
+    background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff;
+    font-size: 0.7rem; font-weight: 900; padding: 3px 9px; border-radius: 999px;
   }
-  @media (max-width: 780px) { .howto-steps { grid-template-columns: 1fr; } }
-  .howto-step { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 8px 10px; }
-  .howto-step b { color: #2563eb; }
+  .howto-steps {
+    display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 8px; margin-top: 10px;
+    font-size: 0.79rem; color: #1e293b; line-height: 1.55; align-items: stretch;
+  }
+  @media (max-width: 820px) { .howto-steps { grid-template-columns: 1fr; } .howto-arrow { display: none; } }
+  .howto-arrow { display: flex; align-items: center; justify-content: center; font-size: 1.2rem; font-weight: 900; color: #d97706; }
+  .howto-step { background: #ffffff; border: 1.5px solid #fde68a; border-radius: 13px; padding: 9px 11px; }
+  .howto-step-head { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; font-weight: 900; color: #92400e; font-size: 0.82rem; }
+  .step-num { width: 21px; height: 21px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #ea580c); color: #fff; font-size: 0.73rem; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .ui-chip { display: inline-block; background: #eef2ff; border: 1px solid #a5b4fc; color: #3730a3; padding: 0 6px; border-radius: 6px; font-weight: 800; font-size: 0.74rem; }
 </style>
 </head>
 <body>
@@ -211,11 +220,22 @@
 </div>
 
 <details class="howto" open>
-  <summary>💡 このデモの遊び方（クリックで開閉）</summary>
+  <summary><span class="howto-badge">まずここから</span> 💡 このデモの遊び方（3ステップ・クリックで開閉）</summary>
   <div class="howto-steps">
-    <div class="howto-step"><b>① ゲートを選ぶ（または目標出力を切替）</b><br>XOR / AND / OR などのプリセットを選ぶか、左パネルの目標出力ボタン（0/1）をクリックして任意の真理値表を作れます。</div>
-    <div class="howto-step"><b>② リアルタイムに学習させる</b><br>「▶ 連続学習」を押すと、BP ゼロの局所ヘブ則だけで重みが刻々と変化し、右の決定境界が自動で分離していきます。</div>
-    <div class="howto-step"><b>③ 結合のオン・オフで実験</b><br>上部の「逆向き結合 (B2)」や「横結合 (W_lat)」のチェックを外すと、双方向結合が XOR 学習にどう効いているか体感できます。</div>
+    <div class="howto-step">
+      <div class="howto-step-head"><span class="step-num">1</span> 覚えさせたいルールを選ぶ</div>
+      まず左の表で <span class="ui-chip">目標出力（0 / 1）</span> ボタンを押すか、初期設定の <b>XOR</b> のまま進めます（非線形分離が必要な代表問題です）。
+    </div>
+    <div class="howto-arrow">➜</div>
+    <div class="howto-step">
+      <div class="howto-step-head"><span class="step-num">2</span> リアルタイム学習を動かす</div>
+      左上の青ボタン <span class="ui-chip">▶ 連続学習</span> を押します。中央の回路図のシナプスがリアルタイムに変化し、右の<b>決定境界</b>が自動で分離していく様子が見られます。
+    </div>
+    <div class="howto-arrow">➜</div>
+    <div class="howto-step">
+      <div class="howto-step-head"><span class="step-num">3</span> 双方向結合を外して実験</div>
+      上部の <span class="ui-chip">逆向き結合 (B2)</span> や <span class="ui-chip">横結合 (W_lat)</span> のチェックを外し <span class="ui-chip">🔄 重みリセット</span> → 再学習すると、双方向結合の役割が体感できます。
+    </div>
   </div>
 </details>
 
