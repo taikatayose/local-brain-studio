@@ -16,15 +16,15 @@
       overlayEl = document.createElement("div");
       overlayEl.id = "lb-loading-overlay";
       overlayEl.style.cssText =
-        "position:fixed;inset:0;z-index:99999;background:rgba(5,8,17,0.92);backdrop-filter:blur(8px);" +
+        "position:fixed;inset:0;z-index:99999;background:rgba(248,250,252,0.92);backdrop-filter:blur(8px);" +
         "display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;" +
-        "color:#e2e8f0;font-family:Inter,'Hiragino Sans','Yu Gothic UI',sans-serif;";
+        "color:#0f172a;font-family:'Hiragino Kaku Gothic ProN','Yu Gothic UI',system-ui,sans-serif;";
       overlayEl.innerHTML =
-        '<div style="font-size:1.05rem;font-weight:800;letter-spacing:0.02em;background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Pure Local Brain — ブラウザ推論モデル読み込み中</div>' +
-        '<div style="width:min(360px,82vw);height:10px;background:rgba(148,163,184,0.2);border-radius:999px;overflow:hidden;">' +
-        '<div id="lb-load-bar" style="width:4%;height:100%;background:linear-gradient(90deg,#38bdf8,#6366f1);transition:width 0.15s;"></div>' +
+        '<div style="font-size:1.05rem;font-weight:900;letter-spacing:0.02em;background:linear-gradient(90deg,#e11d48,#6366f1,#0284c7);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Pure Local Brain — ブラウザ推論モデル読み込み中</div>' +
+        '<div style="width:min(360px,82vw);height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden;">' +
+        '<div id="lb-load-bar" style="width:4%;height:100%;background:linear-gradient(90deg,#f43f5e,#6366f1);transition:width 0.15s;"></div>' +
         "</div>" +
-        '<div id="lb-load-text" style="font-size:0.82rem;color:#94a3b8;">重みをダウンロードしています...</div>';
+        '<div id="lb-load-text" style="font-size:0.82rem;color:#475569;font-weight:700;">重みをダウンロードしています...</div>';
       document.body.appendChild(overlayEl);
       barEl = document.getElementById("lb-load-bar");
       textEl = document.getElementById("lb-load-text");
