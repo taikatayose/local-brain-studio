@@ -60,6 +60,7 @@
       <button class="tab-btn" id="btn-charlm" onclick="openTab('charlm')">🧠 1文字言語モデル（English）</button>
       <button class="tab-btn" id="btn-logic" onclick="openTab('logic')">⚡ 論理ゲート オンライン学習</button>
       <button class="tab-btn" id="btn-anomaly" onclick="openTab('anomaly')">🔍 異常検知</button>
+      <button class="tab-btn" id="btn-mindreader" onclick="openTab('mindreader')">🎮 2択マインドリーダー</button>
     </div>
   </nav>
   <main class="stage">
@@ -68,10 +69,11 @@
     <iframe id="frame-charlm" class="app-frame" data-src="./charlm/index.html?v=5" allow="microphone; autoplay"></iframe>
     <iframe id="frame-logic" class="app-frame" data-src="./logic/index.html?v=6"></iframe>
     <iframe id="frame-anomaly" class="app-frame" data-src="./anomaly/index.html?v=11"></iframe>
+    <iframe id="frame-mindreader" class="app-frame" data-src="./mindreader/index.html?v=1"></iframe>
   </main>
 </div>
 <script>
-const VALID = ["symbols", "multimodal", "charlm", "logic", "anomaly"];
+const VALID = ["symbols", "multimodal", "charlm", "logic", "anomaly", "mindreader"];
 function openTab(name) {
   if (!VALID.includes(name)) name = "symbols";
   for (const k of VALID) {
