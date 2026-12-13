@@ -474,15 +474,36 @@
     }
   });
 
-  // Observe dynamic DOM updates (predictions, live training status, toasts)
-  let pending = false;
-  const obs = new MutationObserver(() => {
-    if (applying || currentLang !== "en" || pending) return;
-    pending = true;
-    requestAnimationFrame(() => {
-      pending = false;
-      if (document.body) applyToSubtree(document.body);
-    });
+  // Observe dynamic DOM updates and translate SYNCHRONOUSLY in the microtask
+  // (before the browser paints the frame -> zero 1-frame Japanese flash / layout jitter!)
+  const obs = new MutationObserver((mutations) => {
+    if (applying || currentLang !== "en") return;
+    applying = true;
+    try {
+      for (const m of mutations) {
+        if (m.type === "characterData") {
+          processTextNode(m.target);
+        } else if (m.type === "attributes") {
+          processElementAttrs(m.target);
+        } else if (m.type === "childList") {
+          for (const node of m.addedNodes) {
+            if (node.nodeType === 3) {
+              processTextNode(node);
+            } else if (node.nodeType === 1) {
+              processElementAttrs(node);
+              const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+              let n;
+              while ((n = walker.nextNode())) {
+                if (n.nodeType === 3) processTextNode(n);
+                else if (n.nodeType === 1) processElementAttrs(n);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      applying = false;
+    }
   });
 
   function boot() {
