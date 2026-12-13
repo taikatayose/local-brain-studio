@@ -38,6 +38,19 @@
     background: linear-gradient(135deg, #f43f5e, #6366f1); color: #fff; border-color: transparent;
     box-shadow: 0 3px 12px rgba(99, 102, 241, 0.3);
   }
+  .lang-switch {
+    display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0;
+    background: #f1f5f9; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 2px;
+  }
+  .lang-btn {
+    border: none; background: transparent; color: #475569;
+    font-size: 0.76rem; font-weight: 800; padding: 5px 9px; border-radius: 7px;
+    cursor: pointer; white-space: nowrap; transition: all 0.15s;
+  }
+  .lang-btn:hover { color: #0f172a; }
+  .lang-btn.active {
+    background: #0f172a; color: #fff; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.2);
+  }
   .stage { flex: 1; position: relative; width: 100%; height: calc(100vh - 54px); }
   iframe.app-frame {
     position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none;
@@ -62,27 +75,53 @@
       <button class="tab-btn" id="btn-anomaly" onclick="openTab('anomaly')">🔍 異常検知</button>
       <button class="tab-btn" id="btn-mindreader" onclick="openTab('mindreader')">🎮 2択マインドリーダー</button>
     </div>
+    <div class="lang-switch" role="group" aria-label="Language">
+      <button class="lang-btn" id="lang-ja" onclick="switchLang('ja')">日本語</button>
+      <button class="lang-btn" id="lang-en" onclick="switchLang('en')">EN</button>
+    </div>
   </nav>
   <main class="stage">
-    <iframe id="frame-symbols" class="app-frame active" data-src="./symbols/index.html?v=10" allow="microphone; autoplay"></iframe>
-    <iframe id="frame-multimodal" class="app-frame" data-src="./multimodal/index.html?v=5" allow="microphone; autoplay"></iframe>
-    <iframe id="frame-charlm" class="app-frame" data-src="./charlm/index.html?v=5" allow="microphone; autoplay"></iframe>
-    <iframe id="frame-logic" class="app-frame" data-src="./logic/index.html?v=6"></iframe>
-    <iframe id="frame-anomaly" class="app-frame" data-src="./anomaly/index.html?v=11"></iframe>
-    <iframe id="frame-mindreader" class="app-frame" data-src="./mindreader/index.html?v=1"></iframe>
+    <iframe id="frame-symbols" class="app-frame active" data-src="./symbols/index.html?v=11" allow="microphone; autoplay"></iframe>
+    <iframe id="frame-multimodal" class="app-frame" data-src="./multimodal/index.html?v=6" allow="microphone; autoplay"></iframe>
+    <iframe id="frame-charlm" class="app-frame" data-src="./charlm/index.html?v=6" allow="microphone; autoplay"></iframe>
+    <iframe id="frame-logic" class="app-frame" data-src="./logic/index.html?v=7"></iframe>
+    <iframe id="frame-anomaly" class="app-frame" data-src="./anomaly/index.html?v=12"></iframe>
+    <iframe id="frame-mindreader" class="app-frame" data-src="./mindreader/index.html?v=2"></iframe>
   </main>
 </div>
+<script src="./shared/i18n.js?v=1"></script>
 <script>
 const VALID = ["symbols", "multimodal", "charlm", "logic", "anomaly", "mindreader"];
+function updateLangButtons(lang) {
+  document.getElementById("lang-ja").classList.toggle("active", lang === "ja");
+  document.getElementById("lang-en").classList.toggle("active", lang === "en");
+}
+function switchLang(lang) {
+  if (lang !== "ja" && lang !== "en") return;
+  if (window.LocalBrainI18n) window.LocalBrainI18n.setLang(lang);
+  updateLangButtons(lang);
+  for (const k of VALID) {
+    const fr = document.getElementById("frame-" + k);
+    if (fr && fr.contentWindow && fr.src) {
+      try { fr.contentWindow.postMessage({ type: "SET_LANG", lang }, "*"); } catch (_) {}
+    }
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.set("lang", lang);
+  history.replaceState(null, "", url.toString());
+}
 function openTab(name) {
   if (!VALID.includes(name)) name = "symbols";
+  const lang = window.LocalBrainI18n ? window.LocalBrainI18n.getLang() : "ja";
   for (const k of VALID) {
     document.getElementById("btn-" + k).classList.toggle("active", k === name);
     const fr = document.getElementById("frame-" + k);
     const isAct = (k === name);
     fr.classList.toggle("active", isAct);
     if (isAct && !fr.src) {
-      fr.src = fr.dataset.src;
+      fr.src = fr.dataset.src + "&lang=" + lang;
+    } else if (isAct && fr.contentWindow) {
+      try { fr.contentWindow.postMessage({ type: "SET_LANG", lang }, "*"); } catch (_) {}
     }
   }
   const url = new URL(window.location.href);
@@ -90,6 +129,8 @@ function openTab(name) {
   history.replaceState(null, "", url.toString());
 }
 window.addEventListener("load", () => {
+  const initLang = window.LocalBrainI18n ? window.LocalBrainI18n.getLang() : "ja";
+  updateLangButtons(initLang);
   const p = new URLSearchParams(window.location.search).get("tab");
   openTab(VALID.includes(p) ? p : "symbols");
 });
